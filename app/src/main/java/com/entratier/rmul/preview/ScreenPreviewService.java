@@ -45,6 +45,7 @@ public final class ScreenPreviewService extends Service {
     private int capturedWidth;
     private int capturedHeight;
     private PreviewListener listener;
+    private PreviewListener pipListener;
     private boolean ending;
     private boolean capturedContentVisible;
     private boolean pipPresentationActive;
@@ -53,6 +54,7 @@ public final class ScreenPreviewService extends Service {
         void onPreviewStopped(String reason);
         void onCapturedContentVisibilityChanged(boolean visible);
         void onPipPresentationChanged(boolean active);
+        default void onPreviewDisplayPaused(boolean paused) { }
     }
 
     public final class LocalBinder extends Binder {
@@ -138,10 +140,7 @@ public final class ScreenPreviewService extends Service {
                 @Override
                 public void onCapturedContentVisibilityChanged(boolean isVisible) {
                     capturedContentVisible = isVisible;
-                    PreviewListener current = listener;
-                    if (current != null) {
-                        mainHandler.post(() -> current.onCapturedContentVisibilityChanged(isVisible));
-                    }
+                    notifyCapturedContentVisibility(isVisible);
                 }
             }, mainHandler);
 
@@ -155,6 +154,32 @@ public final class ScreenPreviewService extends Service {
 
     public void setListener(PreviewListener listener) {
         this.listener = listener;
+    }
+
+    public void setPipListener(PreviewListener listener) {
+        this.pipListener = listener;
+    }
+
+    private void notifyDisplayPaused(boolean paused) {
+        PreviewListener dashboard = listener;
+        PreviewListener floating = pipListener;
+        if (dashboard != null) {
+            mainHandler.post(() -> dashboard.onPreviewDisplayPaused(paused));
+        }
+        if (floating != null) {
+            mainHandler.post(() -> floating.onPreviewDisplayPaused(paused));
+        }
+    }
+
+    private void notifyCapturedContentVisibility(boolean visible) {
+        PreviewListener dashboard = listener;
+        PreviewListener floating = pipListener;
+        if (dashboard != null) {
+            mainHandler.post(() -> dashboard.onCapturedContentVisibilityChanged(visible));
+        }
+        if (floating != null) {
+            mainHandler.post(() -> floating.onCapturedContentVisibilityChanged(visible));
+        }
     }
 
     public boolean isProjectionActive() {
@@ -235,7 +260,22 @@ public final class ScreenPreviewService extends Service {
                         densityDpi,
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                         previewSurface,
-                        null,
+                        new VirtualDisplay.Callback() {
+                            @Override
+                            public void onPaused() {
+                                notifyDisplayPaused(true);
+                            }
+
+                            @Override
+                            public void onResumed() {
+                                notifyDisplayPaused(false);
+                            }
+
+                            @Override
+                            public void onStopped() {
+                                notifyDisplayPaused(true);
+                            }
+                        },
                         mainHandler);
             } else {
                 int width = capturedWidth > 0 ? capturedWidth : previewWidth;
