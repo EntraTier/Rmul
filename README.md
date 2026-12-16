@@ -17,6 +17,10 @@ An **instance** is one Roblox installation associated with one Android profile. 
 
 RMUL does not create virtual Android devices, clone arbitrary applications, host cloud phones, mirror Roblox, automate gameplay, or keep apps alive in the background. Two installations do not prove simultaneous gameplay. That behavior requires physical-device testing.
 
+## Test-build installation
+
+The experimental debug build is labeled **RMUL Local Test** and uses the separate application ID `com.entratier.rmul.localtest`. It is intended to install alongside the existing `com.entratier.rmul` app; keep the normal RMUL installation and its profile setup intact.
+
 ## Development
 
 - `docs/ARCHITECTURE.md` — product architecture and class ownership.
