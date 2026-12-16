@@ -134,9 +134,7 @@ public final class PreviewPipActivity extends Activity {
         previewService.attachPreviewSurface(holder, width, height, density);
     }
 
-    private void updatePictureInPictureParams() {
-        if (Build.VERSION.SDK_INT < 26) return;
-
+    private PictureInPictureParams buildPictureInPictureParams() {
         int width = previewService != null ? previewService.getCapturedWidth() : 16;
         int height = previewService != null ? previewService.getCapturedHeight() : 9;
         double aspect = (double) Math.max(1, width) / Math.max(1, height);
@@ -144,59 +142,6 @@ public final class PreviewPipActivity extends Activity {
         Rational ratio = new Rational(
                 Math.max(1, (int) Math.round(aspect * 1000)), 1000);
 
-        List<RemoteAction> actions = new ArrayList<>();
-        Intent stopIntent = new Intent(this, PreviewPipActivity.class)
-                .setAction(ACTION_STOP_PREVIEW);
-        PendingIntent stopPending = PendingIntent.getActivity(
-                this, 7811, stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        actions.add(new RemoteAction(
-                Icon.createWithResource(this, android.R.drawable.ic_media_pause),
-                "Stop preview",
-                "Stop the RMUL live preview",
-                stopPending));
-
-        Intent returnIntent = new Intent(this, PreviewPipActivity.class)
-                .setAction(ACTION_RETURN_TO_RMUL);
-        PendingIntent returnPending = PendingIntent.getActivity(
-                this, 7812, returnIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        actions.add(new RemoteAction(
-                Icon.createWithResource(this, android.R.drawable.ic_menu_view),
-                "Open RMUL",
-                "Return to the RMUL dashboard",
-                returnPending));
-
-        PictureInPictureParams params = new PictureInPictureParams.Builder()
-                .setAspectRatio(ratio)
-                .setActions(actions)
-                .build();
-        setPictureInPictureParams(params);
-    }
-
-    private void enterPipMode() {
-        if (Build.VERSION.SDK_INT >= 26 && !isInPictureInPictureMode()) {
-            updatePictureInPictureParams();
-            enterPictureInPictureMode(
-                    new PictureInPictureParams.Builder()
-                            .setAspectRatio(currentAspectRatio())
-                            .setActions(buildActions())
-                            .build());
-        }
-    }
-
-    private Rational currentAspectRatio() {
-        int width = previewService != null ? previewService.getCapturedWidth() : 16;
-        int height = previewService != null ? previewService.getCapturedHeight() : 9;
-        double aspect = (double) Math.max(1, width) / Math.max(1, height);
-        aspect = Math.max(0.42, Math.min(2.39, aspect));
-        return new Rational(Math.max(1, (int) Math.round(aspect * 1000)), 1000);
-    }
-
-    private List<RemoteAction> buildActions() {
-        updatePictureInPictureParams();
-        // The parameters have already been applied; return a stable action list
-        // for the explicit initial enter call.
         List<RemoteAction> actions = new ArrayList<>();
         Intent stopIntent = new Intent(this, PreviewPipActivity.class)
                 .setAction(ACTION_STOP_PREVIEW);
@@ -215,7 +160,31 @@ public final class PreviewPipActivity extends Activity {
         actions.add(new RemoteAction(
                 Icon.createWithResource(this, android.R.drawable.ic_menu_view),
                 "Open RMUL", "Return to the RMUL dashboard", returnPending));
-        return actions;
+
+        return new PictureInPictureParams.Builder()
+                .setAspectRatio(ratio)
+                .setActions(actions)
+                .build();
+    }
+
+    private void updatePictureInPictureParams() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            setPictureInPictureParams(buildPictureInPictureParams());
+        }
+    }
+
+    private void enterPipMode() {
+        if (Build.VERSION.SDK_INT < 26 || isInPictureInPictureMode()) return;
+        try {
+            PictureInPictureParams params = buildPictureInPictureParams();
+            setPictureInPictureParams(params);
+            if (!enterPictureInPictureMode(params)) {
+                showStatus("Android did not allow Picture-in-Picture for RMUL.");
+            }
+        } catch (RuntimeException exception) {
+            showStatus("Could not enter floating preview: "
+                    + exception.getClass().getSimpleName());
+        }
     }
 
     private void showStatus(String message) {
