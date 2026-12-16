@@ -128,7 +128,7 @@ public final class MainActivity extends Activity {
         if (bound) return;
         Intent serviceIntent = new Intent(this, ScreenPreviewService.class);
         try {
-            bound = bindService(serviceIntent, previewConnection, Context.BIND_AUTO_CREATE);
+            bound = bindService(serviceIntent, previewConnection, 0);
         } catch (RuntimeException ignored) {
             bound = false;
         }
