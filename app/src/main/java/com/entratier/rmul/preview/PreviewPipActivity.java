@@ -53,7 +53,7 @@ public final class PreviewPipActivity extends Activity {
             }
             attachPreviewSurface();
             updatePictureInPictureParams();
-            enterPipMode();
+            previewSurface.post(this::enterPipMode);
         }
 
         @Override
