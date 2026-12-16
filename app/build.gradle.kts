@@ -10,8 +10,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.3.0-alpha.5" // SurfaceView background rendering fix
+        versionCode = 9
+        versionName = "0.3.0-alpha.6" // PiP preview and GitHub update detection
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
