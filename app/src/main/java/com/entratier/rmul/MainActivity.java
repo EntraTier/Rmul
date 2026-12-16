@@ -464,20 +464,21 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        if (!dpm.isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)) {
-            profileStatus.setText(
-                    "Android or this phone's manufacturer currently blocks third-party work-profile "
-                            + "provisioning. This is common on consumer phones. Use the phone's "
-                            + "built-in Dual Apps or Work Profile tool instead.");
-            return;
-        }
-
         Intent provisioningIntent =
                 new Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE);
         if (provisioningIntent.resolveActivity(getPackageManager()) == null) {
             profileStatus.setText(
                     "No Android managed-profile setup activity is installed on this phone. "
                             + "Use the phone's built-in Dual Apps or Work Profile feature, if available.");
+            return;
+        }
+
+        if (!dpm.isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)) {
+            profileStatus.setText(
+                    "Android reports that managed-profile setup is not currently allowed. "
+                            + "The device may already be managed by another administrator, or its "
+                            + "manufacturer may block third-party profile owners. Use the phone's "
+                            + "built-in Dual Apps or Work Profile tool instead.");
             return;
         }
 
