@@ -357,7 +357,7 @@ public final class ScreenPreviewService extends Service {
         return builder
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setContentTitle("RMUL live preview is active")
-                .setContentText("Preview stays active while you switch apps. Return to RMUL to view it.")
+                .setContentText("Preview continues while you switch apps. Use RMUL's floating preview for a visible window.")
                 .setContentIntent(openPendingIntent)
                 .setOngoing(true)
                 .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
