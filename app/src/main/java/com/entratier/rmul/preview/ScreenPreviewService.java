@@ -42,9 +42,11 @@ public final class ScreenPreviewService extends Service {
     private int capturedHeight;
     private PreviewListener listener;
     private boolean ending;
+    private boolean capturedContentVisible;
 
     public interface PreviewListener {
         void onPreviewStopped(String reason);
+        void onCapturedContentVisibilityChanged(boolean visible);
     }
 
     public final class LocalBinder extends Binder {
@@ -75,6 +77,9 @@ public final class ScreenPreviewService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+
+        // A bound service can survive stopSelf(); reset its terminal state for a new session.
+        ending = false;
 
         try {
             Notification notification = buildNotification();
@@ -109,6 +114,7 @@ public final class ScreenPreviewService extends Service {
                 return START_NOT_STICKY;
             }
 
+            capturedContentVisible = true;
             projection.registerCallback(new MediaProjection.Callback() {
                 @Override
                 public void onStop() {
@@ -125,8 +131,11 @@ public final class ScreenPreviewService extends Service {
 
                 @Override
                 public void onCapturedContentVisibilityChanged(boolean isVisible) {
-                    // Keep the capture session alive while the user switches between RMUL
-                    // and the selected app. The selected window may temporarily be hidden.
+                    capturedContentVisible = isVisible;
+                    PreviewListener current = listener;
+                    if (current != null) {
+                        mainHandler.post(() -> current.onCapturedContentVisibilityChanged(isVisible));
+                    }
                 }
             }, mainHandler);
 
@@ -144,6 +153,10 @@ public final class ScreenPreviewService extends Service {
 
     public boolean isProjectionActive() {
         return projection != null && !ending;
+    }
+
+    public boolean isCapturedContentVisible() {
+        return projection != null && !ending && capturedContentVisible;
     }
 
     public void attachPreviewSurface(Surface surface, int width, int height, int density) {
@@ -245,6 +258,7 @@ public final class ScreenPreviewService extends Service {
             virtualDisplay = null;
         }
         previewSurface = null;
+        capturedContentVisible = false;
         capturedWidth = 0;
         capturedHeight = 0;
     }
