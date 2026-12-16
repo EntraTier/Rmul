@@ -5,25 +5,9 @@
         android:name="android.software.managed_users"
         android:required="false" />
 
-    <uses-feature
-        android:name="android.software.picture_in_picture"
-        android:required="false" />
-
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-
     <queries>
-        <intent>
-            <action android:name="android.intent.action.MAIN" />
-            <category android:name="android.intent.category.LAUNCHER" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.VIEW" />
-            <data android:scheme="market" />
-        </intent>
+        <package android:name="com.roblox.client" />
+        <package android:name="com.android.vending" />
         <intent>
             <action android:name="android.app.action.PROVISION_MANAGED_PROFILE" />
         </intent>
@@ -48,17 +32,9 @@
         </activity>
 
         <activity
-            android:name=".diagnostics.VirtualizationDiagnosticsActivity"
+            android:name=".diagnostics.DeviceCompatibilityActivity"
             android:exported="false"
-            android:label="Virtualization check" />
-
-        <activity
-            android:name=".preview.PreviewPipActivity"
-            android:configChanges="screenSize|smallestScreenSize|orientation"
-            android:exported="false"
-            android:launchMode="singleTop"
-            android:resizeableActivity="true"
-            android:supportsPictureInPicture="true" />
+            android:label="Device compatibility" />
 
         <activity
             android:name=".admin.ProvisioningModeActivity"
@@ -89,10 +65,5 @@
                 <action android:name="android.app.action.PROFILE_PROVISIONING_COMPLETE" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name=".preview.ScreenPreviewService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>
