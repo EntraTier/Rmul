@@ -1,5 +1,6 @@
 package com.entratier.rmul.preview;
 
+import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -18,7 +19,6 @@ import android.os.Looper;
 import android.view.Surface;
 
 import com.entratier.rmul.MainActivity;
-import com.entratier.rmul.R;
 
 public final class ScreenPreviewService extends Service {
     public static final String ACTION_START = "com.entratier.rmul.preview.START";
@@ -94,7 +94,7 @@ public final class ScreenPreviewService extends Service {
                 resultData = intent.getParcelableExtra(EXTRA_RESULT_DATA);
             }
 
-            if (resultCode != RESULT_OK || resultData == null) {
+            if (resultCode != Activity.RESULT_OK || resultData == null) {
                 finishSession("Android did not provide screen-capture permission.");
                 return START_NOT_STICKY;
             }
@@ -115,7 +115,7 @@ public final class ScreenPreviewService extends Service {
             }, mainHandler);
 
             createVirtualDisplayIfReady();
-        } catch (SecurityException | IllegalStateException | RuntimeException exception) {
+        } catch (RuntimeException exception) {
             finishSession("Android refused to start the screen preview: " + exception.getClass().getSimpleName());
         }
 
