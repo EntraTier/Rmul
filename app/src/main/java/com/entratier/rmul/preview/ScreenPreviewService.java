@@ -187,10 +187,12 @@ public final class ScreenPreviewService extends Service {
     }
 
     private void createVirtualDisplayIfReady() {
-        if (projection == null || previewSurface == null
-                || !previewSurface.isValid() || ending) {
-            return;
+        if (projection == null || ending) return;
+        if (previewSurfaceHolder != null) {
+            updatePreviewSurfaceBufferSize();
+            previewSurface = previewSurfaceHolder.getSurface();
         }
+        if (previewSurface == null || !previewSurface.isValid()) return;
 
         try {
             if (virtualDisplay == null) {
@@ -291,7 +293,6 @@ public final class ScreenPreviewService extends Service {
             virtualDisplay = null;
         }
         previewSurface = null;
-        previewSurfaceHolder = null;
         surfaceBufferWidth = 0;
         surfaceBufferHeight = 0;
         capturedContentVisible = false;
