@@ -118,6 +118,19 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+
+        @Override
+        public void onPipPresentationChanged(boolean active) {
+            runOnUiThread(() -> {
+                if (active) {
+                    updatePreviewUi(true, "Floating preview owns the live surface. Dashboard will not replace it.");
+                } else if (bound && previewService != null
+                        && previewService.isProjectionActive()) {
+                    attachPreviewSurface();
+                    updatePreviewUi(true, "Floating preview closed. Dashboard preview reattached.");
+                }
+            });
+        }
     };
 
     private final ServiceConnection previewConnection = new ServiceConnection() {
@@ -182,8 +195,12 @@ public final class MainActivity extends Activity {
         // Returning from PiP may destroy the PiP Surface before this Activity
         // resumes. Reattach the dashboard Surface to the still-running capture.
         if (bound && previewService != null && previewService.isProjectionActive()) {
-            attachPreviewSurface();
-            updatePreviewUi(true, "Capture session active. Dashboard preview reattached.");
+            if (previewService.isPipPresentationActive()) {
+                updatePreviewUi(true, "Floating preview is active. The dashboard will not take over its live surface.");
+            } else {
+                attachPreviewSurface();
+                updatePreviewUi(true, "Capture session active. Dashboard preview reattached.");
+            }
         }
         refreshDownloadedUpdateState();
     }
