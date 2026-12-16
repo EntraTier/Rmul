@@ -141,11 +141,17 @@ public final class MainActivity extends Activity {
             previewService = localBinder.getService();
             bound = true;
             previewService.setListener(previewListener);
-            attachPreviewSurface();
+            if (previewService.isPipPresentationActive()) {
+                updatePreviewUi(true, "Floating preview owns the live surface. Dashboard will not replace it.");
+            } else {
+                attachPreviewSurface();
+            }
             if (previewService.isProjectionActive()) {
-                updatePreviewUi(true, previewService.isCapturedContentVisible()
-                        ? "Capture session active. Waiting for visible app-window frames."
-                        : "Capture session active, but Android reports the selected app window is not visible.");
+                if (!previewService.isPipPresentationActive()) {
+                    updatePreviewUi(true, previewService.isCapturedContentVisible()
+                            ? "Capture session active. Waiting for visible app-window frames."
+                            : "Capture session active, but Android reports the selected app window is not visible.");
+                }
             }
         }
 
