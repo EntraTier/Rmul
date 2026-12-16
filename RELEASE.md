@@ -1,20 +1,25 @@
-# RMUL v0.2.0-alpha.1
+# RMUL v0.3.0-alpha.1
 
-This alpha moves the first-run experience to an in-app dashboard and adds an Android 14+ app-window preview using the MediaProjection API.
+This alpha restores the managed-work-profile path and connects the profile-owned RMUL copy to its own app list and Roblox store shortcut.
 
 ## Included
 
-- Local launchable-app dashboard.
-- User-consented selected-app-window capture.
-- Live, view-only preview in the RMUL dashboard.
-- Foreground capture service with an in-app and notification stop control.
-- Minimal permissions: screen-capture consent and optional notification permission.
+- Device capability, admin-state, provisioning-service, and OEM-block checks before showing secondary-profile setup.
+- Correct ComponentName Parcelable provisioning extra.
+- Exported provisioning-mode activity and profile-provisioning completion receiver.
+- Enables the managed profile with setProfileEnabled() and attempts to open RMUL inside the new profile.
+- Empty device-admin policy set; no wipe, lock, or camera policies.
+- Profile-scoped app listing and launching through public LauncherApps APIs.
+- Work-profile-local Roblox install/open shortcut through the app store.
+- Launcher icon.
+- Instrumentation tests for the provisioning Parcelable and GET_PROVISIONING_MODE result.
+- Existing user-consented, view-only app-window preview.
 
-## Known limitations
+## Limitations
 
-- This is not a local Android virtualization/container engine.
-- The selected app remains a normal Android app managed by Android.
-- The embedded preview is view-only; touches in RMUL do not control the selected app.
-- App-window capture requires Android 14 (API 34) or newer.
-- Device and app compatibility needs physical-device testing.
+- Work-profile creation depends on Android and OEM support; some consumer phones block third-party DPC/profile owners.
+- Roblox must be installed separately in the work profile through its app store; the user may need a managed Play account in that profile.
+- The app-window preview requires Android 14 QPR2+ supported firmware and is view-only.
+- This does not provide two Roblox clients inside one Android user or a 24/7 keep-alive guarantee.
+- Emulator instrumentation tests do not replace testing the work-profile setup on physical devices.
 - This is a debug-signed alpha build, not a production release.

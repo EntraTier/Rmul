@@ -1,4 +1,4 @@
-name: Android build
+name: Android build and tests
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  assemble:
+  assemble-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Check out source
@@ -31,6 +31,15 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
 
+      - name: Run provisioning contract instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: gradle connectedDebugAndroidTest
+
       - name: Generate APK checksum
         run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
 
@@ -47,12 +56,12 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish RMUL release:')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.0-alpha.2
+          RELEASE_TAG: v0.3.0-alpha.1
         run: |
           gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/debug/app-debug.apk \
             app/build/outputs/apk/debug/app-debug.apk.sha256 \
             --target "$GITHUB_SHA" \
-            --title "RMUL v0.2.0-alpha.2" \
+            --title "RMUL v0.3.0-alpha.1" \
             --prerelease \
-            --notes "Compatibility hotfix: shows the installed Android/API version and explains why older Android devices do not receive an app-window sharing prompt. Embedded single-app preview requires Android 14 QPR2 or newer supported firmware. This is a debug-signed alpha build; real-device testing is required."
+            --notes "Managed work-profile alpha: provisioning checks, ComponentName DPC extra, provisioning-mode activity, profile-owner receiver, profile-scoped app list/launch, work-profile Roblox store shortcut, launcher icon, and instrumentation tests. Hardware provisioning still requires device testing."

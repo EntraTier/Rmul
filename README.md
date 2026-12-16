@@ -1,56 +1,68 @@
 # RMUL
 
-RMUL is an Android app workspace prototype with an optional live preview of a user-selected app window.
+RMUL is an Android managed-work-profile launcher prototype with an optional live, view-only app-window preview. It uses Android's public Device Policy Controller (DPC) and LauncherApps APIs; it is not an APK virtualization engine.
 
-## Current stage: in-app dashboard and live preview
+## Secondary work-profile setup
 
-- Lists launchable apps visible in the current Android profile.
-- Opens selected apps normally through Android.
-- On compatible Android 14+ devices, asks Android for permission to capture a selected app window.
-- Displays the resulting live app-window image inside RMUL's dashboard.
-- Runs the capture in a foreground service with a visible notification and an in-app stop control.
-- Shows the installed Android version and explains unsupported devices before the user tries to start capture.
+The dashboard now checks the device before showing **Set up secondary profile**:
 
-## Why an older phone may show no permission prompt
+- Android must expose FEATURE_MANAGED_USERS.
+- Android must report isProvisioningAllowed(ACTION_PROVISION_MANAGED_PROFILE).
+- The system provisioning activity must be present.
+- RMUL must not already be the profile owner or device owner, and an accessible secondary profile must not already exist.
+- Device-admin restrictions are checked before attempting provisioning.
 
-Android's single-app-window sharing is supported on Android 14 QPR2 and newer supported builds. On older Android versions, the legacy MediaProjection prompt captures the whole display rather than letting the user select one app window.
+When a check fails, RMUL shows a status message instead of silently doing nothing or repeatedly launching a flow the device rejects. If the phone's manufacturer blocks third-party profile owners, use the phone's built-in **Dual Apps**, **App Cloner**, or **Work Profile** feature if it provides one. Those OEM features are not the same as Android's public managed-profile provisioning API.
 
-RMUL intentionally does **not** launch that older full-display prompt for the embedded dashboard preview: it would capture the RMUL dashboard itself instead of isolating the selected external app. On unsupported Android versions, the preview button is disabled and RMUL explains the limitation. A missing prompt on those devices is expected; RMUL has not requested screen-capture permission.
+The Android system setup screen remains responsible for deciding whether the device actually accepts RMUL as profile owner. A successful activity result only confirms the synchronous part of provisioning; Android may still reject or roll back the later setup.
 
-The OPPO A5s service specifications list Android 8.1 / ColorOS 5.2, but firmware can differ by region and later updates. RMUL now displays the exact Android version and API level installed on the phone.
+### Provisioning implementation
 
-## Important platform boundary
+- The managed-profile intent carries the admin receiver as a ComponentName Parcelable.
+- ProvisioningModeActivity handles ACTION_GET_PROVISIONING_MODE and returns PROVISIONING_MODE_MANAGED_PROFILE with RESULT_OK when that mode is allowed.
+- The same small activity reports policy compliance for RMUL's empty policy set.
+- RmulAdminReceiver handles ACTION_PROFILE_PROVISIONING_COMPLETE, calls setProfileEnabled(), and tries to open the RMUL copy inside the new profile.
+- device_admin.xml declares an empty policy set. RMUL does not request wipe, lock, or camera policies.
 
-This is a **live, view-only screen preview**, not an APK virtualization engine.
+Android copies the DPC app into the new work profile during provisioning and sets that copy as profile owner. The profile-owner RMUL instance lists and launches only its own profile's apps. The personal-profile copy lists its own apps and any associated profiles Android exposes through LauncherApps.getProfiles(). If Android denies a cross-profile launch with SecurityException, RMUL tells the user to open the app from that profile's own drawer.
 
-The selected native app continues running as a normal Android app under Android. RMUL receives a screen image stream through Android MediaProjection. Touches on the preview do not get forwarded into the other app, and the other app's private data remains under its own Android sandbox.
+## Installing Roblox in the work profile
 
-A normal third-party Android app cannot use a public SDK API to load arbitrary third-party APK activities as interactive child views inside its own activity. RMUL does not patch apps, inject into their processes, or bypass integrity/anti-cheat checks.
+Open RMUL from the **work-profile app drawer** after profile setup. That copy has an **Install Roblox in this profile** shortcut. It opens the work profile's app store; install Roblox there as a separate app installation.
 
-## Permission behavior
+- A managed Google Play account or other Play Store account configured in the work profile may be required.
+- If the app-market shortcut is unavailable, add/enable a managed Google Play account in the work profile and use its Play Store.
+- RMUL does not bundle Google Play services, copy personal logins, move Roblox app data, or silently install an APK.
+- Once installed, Roblox appears in the work-profile RMUL app list and the work-profile copy owns **Open** for that app.
 
-RMUL requests only what this stage needs:
+A work profile is a separate Android user space. It does not run two Roblox clients inside one Android user, and Android or Roblox can still stop a process. RMUL cannot guarantee that Roblox stays alive 24/7.
 
-- **Screen capture:** Android's own screen-sharing consent UI appears for each supported preview session. The user chooses what to share and can stop it from Android's screen-sharing controls.
-- **Notifications (Android 13+):** requested when starting a supported preview so the foreground preview notification can be visible.
-- **Foreground service declarations:** `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PROJECTION` are declared in the manifest as required by Android. They are not runtime permission dialogs.
+## Seeing Roblox inside RMUL
 
-RMUL does not request microphone, camera, storage, Accessibility, overlay, VPN, or device-admin permissions for the preview feature.
+On Android 14 QPR2 or newer supported firmware, launch Roblox from the work-profile RMUL copy, return to that same RMUL copy, and start **Live app-window preview**. In Android's system sharing chooser, select the Roblox window. RMUL displays its live picture in the dashboard.
 
-## First-run flow on supported Android versions
+The preview is read-only: touches in RMUL are not forwarded into Roblox. The user must approve each screen-capture session. Some firmware or apps may prevent sharing. On Android versions below API 34, RMUL disables app-window preview because legacy MediaProjection captures the whole display rather than selecting an individual app window.
 
-1. Install RMUL and open it.
-2. Choose an app from **Apps on this phone** to launch it normally.
-3. Return to RMUL and tap **Start live app-window preview**.
-4. In Android's system screen-sharing prompt, select the app window to preview and approve the session.
-5. View the stream in RMUL. The stream is view-only; use Android's app UI to interact with the selected app.
-6. Tap **Stop live preview** in RMUL or stop sharing with Android's system indicator.
+The OPPO A5s commonly shipped with Android 8.1 / ColorOS 5.2 (API 27), which does not support Android's app-window sharing flow. It may also block third-party work-profile provisioning. RMUL will show the actual Android version/API and the specific compatibility check that failed; device firmware can differ.
 
-On Android versions below API 34, RMUL displays the compatibility explanation and does not open the capture prompt.
+## Instrumentation tests and device verification
 
-## Secondary profile setup
+GitHub Actions runs Android instrumentation tests for:
 
-The earlier managed-profile provisioning experiment is paused. Some consumer devices and OEM builds reject third-party work-profile provisioning with an administrator/setup error. RMUL does not try to override those platform restrictions.
+1. The provisioning intent's component extra is a real ComponentName Parcelable.
+2. The GET_PROVISIONING_MODE result selects managed-profile mode and returns RESULT_OK when allowed.
+3. The result is canceled if Android does not allow managed-profile mode.
+
+These tests verify the provisioning contract, not the OEM setup experience. The following checks still require an Android device or emulator:
+
+| Test environment | Expected result |
+| --- | --- |
+| Android 12+ emulator with managed-profile support | System setup completes, the second profile appears, and an app installed there opens from the profile-owner RMUL copy. |
+| Phone that refuses third-party DPC/profile owners | Setup is hidden or the system rejects it; RMUL explains the reason and recommends the phone's built-in feature. |
+| RMUL already profile owner | No second provisioning attempt; this copy lists only its own profile's apps. |
+| Android 14 QPR2+ device | User-approved app-window preview can show the Roblox window if the OS and app allow capture. |
+
+No physical-device provisioning pass is claimed until these steps have been completed on the target phone.
 
 ## Build
 
@@ -58,23 +70,15 @@ Requirements: Android SDK Platform 35, JDK 17, and Gradle 8.9.
 
     gradle assembleDebug
 
-Output: `app/build/outputs/apk/debug/app-debug.apk`.
+Output: app/build/outputs/apk/debug/app-debug.apk.
 
-GitHub Actions builds the app on pushes and pull requests. Release builds in this alpha are debug-signed for testing; production distribution will require a stable release-signing key and device testing.
-
-## Compatibility and limitations
-
-- Embedded single-app-window capture requires Android 14 QPR2 or newer supported firmware.
-- Older Android versions can expose only whole-display projection; RMUL disables embedded preview there to avoid capturing its own dashboard.
-- The user must approve every capture session.
-- Android can stop capture if the user stops sharing, locks the device, starts another projection, or the process is killed.
-- Some apps may block screen capture; protected content may appear blank.
-- The preview is not interactive and does not create a second app instance.
-- Real-device testing is required across Android versions and OEMs. CI compilation does not prove every OEM screen-capture flow works.
+GitHub Actions builds the debug APK and runs instrumentation tests on an Android emulator. Release APKs in this alpha are debug-signed for testing; production distribution needs a stable release-signing key.
 
 ## Platform references
 
+- https://developer.android.com/work/dpc/build-dpc
+- https://developer.android.com/reference/android/app/admin/DevicePolicyManager
+- https://developer.android.com/reference/android/app/admin/DeviceAdminReceiver
+- https://developer.android.com/reference/android/content/pm/LauncherApps
 - https://developer.android.com/about/versions/14/features/app-screen-sharing
 - https://developer.android.com/media/grow/media-projection
-- https://developer.android.com/develop/background-work/services/fgs/service-types
-- https://developer.android.com/reference/android/content/pm/LauncherApps

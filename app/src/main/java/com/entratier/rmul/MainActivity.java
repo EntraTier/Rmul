@@ -2,9 +2,12 @@ package com.entratier.rmul;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Instrumentation;
+import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentSender;
 import android.content.IntentSender;
 import android.content.ServiceConnection;
 import android.content.pm.LauncherActivityInfo;
@@ -14,11 +17,14 @@ import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.media.projection.MediaProjectionManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Process;
+import android.os.UserHandle;
+import android.os.UserManager;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -31,6 +37,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import com.entratier.rmul.admin.ProvisioningIntents;
+import com.entratier.rmul.admin.RmulAdminReceiver;
 import com.entratier.rmul.preview.ScreenPreviewService;
 
 import java.util.ArrayList;
@@ -41,6 +49,8 @@ import java.util.Locale;
 public final class MainActivity extends Activity {
     private static final int REQUEST_CAPTURE = 5101;
     private static final int REQUEST_NOTIFICATIONS = 5102;
+    private static final int REQUEST_PROFILE_PROVISIONING = 5103;
+    private static final String ROBLOX_PACKAGE_NAME = "com.roblox.client";
 
     private static final int BG = Color.rgb(10, 15, 29);
     private static final int PANEL = Color.rgb(22, 30, 49);
@@ -57,6 +67,10 @@ public final class MainActivity extends Activity {
     private TextView previewStatus;
     private TextView previewCompatibility;
     private Button previewButton;
+    private TextView profileStatus;
+    private Button profileButton;
+    private Button robloxButton;
+    private boolean currentProfileIsOwner;
 
     private ScreenPreviewService previewService;
     private boolean bound;
@@ -100,6 +114,7 @@ public final class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         launcherApps = (LauncherApps) getSystemService(LAUNCHER_APPS_SERVICE);
         buildDashboard();
+        refreshProfileControls();
         loadLocalApps();
     }
 
@@ -107,6 +122,7 @@ public final class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (launcherApps != null && appList != null) {
+            refreshProfileControls();
             loadLocalApps();
         }
     }
@@ -135,7 +151,7 @@ public final class MainActivity extends Activity {
 
         TextView title = text("RMUL", 34, WHITE, true);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView version = text("ALPHA 0.2", 10, GREEN, true);
+        TextView version = text("ALPHA 0.3", 10, GREEN, true);
         titleRow.addView(version);
 
         TextView subtitle = text(
@@ -151,7 +167,7 @@ public final class MainActivity extends Activity {
         previewCard.addView(previewHeading);
 
         TextView previewExplanation = text(
-                "Choose an app window in Android's screen-sharing prompt. RMUL will show its live picture here. The selected app still runs normally under Android; this preview is view-only.",
+                "Open Roblox from the work-profile RMUL copy, return here, then select the Roblox window in Android's screen-sharing prompt. The live picture is view-only; touches are not forwarded.",
                 13, MUTED, false);
         LinearLayout.LayoutParams explanationParams = params(-1, -2);
         explanationParams.topMargin = dp(9);
@@ -218,14 +234,14 @@ public final class MainActivity extends Activity {
         privacyParams.topMargin = dp(10);
         previewCard.addView(privacy, privacyParams);
 
-        TextView appHeader = text("APPS ON THIS PHONE", 11, BLUE, true);
+        TextView appHeader = text("APPS VISIBLE TO THIS PROFILE", 11, BLUE, true);
         appHeader.setLetterSpacing(0.08f);
         LinearLayout.LayoutParams appHeaderParams = params(-1, -2);
         appHeaderParams.topMargin = dp(24);
         root.addView(appHeader, appHeaderParams);
 
         TextView appHint = text(
-                "Open a native app normally, then return to RMUL and start an app-window preview. Native app controls remain in the Android app itself.",
+                "RMUL lists only profiles Android exposes to this instance. The work-profile copy lists and opens apps from its own profile.",
                 12, MUTED, false);
         LinearLayout.LayoutParams appHintParams = params(-1, -2);
         appHintParams.topMargin = dp(7);
@@ -237,8 +253,10 @@ public final class MainActivity extends Activity {
         listParams.topMargin = dp(10);
         root.addView(appList, listParams);
 
+        buildProfileCard();
+
         TextView roadmap = text(
-                "The old secondary-profile setup is paused while this in-app preview stage is tested. A preview is not an isolated app clone and cannot send touches into the captured app.",
+                "A managed work profile is a separate Android user space, not two clients inside one user. Apps may still be stopped by Android or the app itself; RMUL cannot keep them alive 24/7.",
                 11, MUTED, false);
         LinearLayout.LayoutParams roadmapParams = params(-1, -2);
         roadmapParams.topMargin = dp(22);
@@ -249,71 +267,352 @@ public final class MainActivity extends Activity {
         if (appList == null || launcherApps == null) return;
         appList.removeAllViews();
 
-        List<LauncherActivityInfo> apps;
-        try {
-            apps = new ArrayList<>(
-                    launcherApps.getActivityList(null, Process.myUserHandle()));
-        } catch (RuntimeException exception) {
-            appList.addView(text(
-                    "Android did not allow RMUL to read the launchable app list.",
-                    13, MUTED, false));
-            return;
+        List<UserHandle> profiles = new ArrayList<>();
+        UserHandle currentUser = Process.myUserHandle();
+        if (currentProfileIsOwner) {
+            // The profile-owner copy only lists and launches apps in its own profile.
+            profiles.add(currentUser);
+        } else {
+            try {
+                profiles.addAll(launcherApps.getProfiles());
+            } catch (RuntimeException exception) {
+                profiles.clear();
+            }
+            profiles.remove(currentUser);
+            profiles.add(0, currentUser);
         }
 
-        apps.removeIf(info -> getPackageName().equals(
-                info.getApplicationInfo().packageName));
-        apps.sort(Comparator.comparing(
-                info -> info.getLabel().toString().toLowerCase(Locale.ROOT)));
+        for (int profileIndex = 0; profileIndex < profiles.size(); profileIndex++) {
+            UserHandle profile = profiles.get(profileIndex);
+            boolean isCurrent = currentUser.equals(profile);
+            String sectionName = currentProfileIsOwner
+                    ? "WORK PROFILE — THIS RMUL COPY"
+                    : (isCurrent ? "PERSONAL PROFILE" : "AVAILABLE WORK PROFILE");
 
-        if (apps.isEmpty()) {
-            appList.addView(text("No launchable apps were found.", 13, MUTED, false));
-            return;
-        }
+            TextView section = text(sectionName, 10, BLUE, true);
+            section.setLetterSpacing(0.08f);
+            LinearLayout.LayoutParams sectionParams = params(-1, -2);
+            sectionParams.topMargin = profileIndex == 0 ? dp(5) : dp(18);
+            appList.addView(section, sectionParams);
 
-        for (LauncherActivityInfo info : apps) {
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(10), dp(9), dp(10), dp(9));
-            row.setBackground(roundRect(TILE, 14));
+            List<LauncherActivityInfo> apps;
+            try {
+                apps = new ArrayList<>(launcherApps.getActivityList(null, profile));
+            } catch (SecurityException exception) {
+                appList.addView(text(
+                        "Android does not allow this RMUL instance to inspect that profile. "
+                                + "Open apps from that profile's own app drawer.",
+                        12, MUTED, false));
+                continue;
+            } catch (RuntimeException exception) {
+                appList.addView(text(
+                        "The app list for this profile is unavailable.",
+                        12, MUTED, false));
+                continue;
+            }
 
-            LinearLayout.LayoutParams rowParams = params(-1, -2);
-            rowParams.topMargin = dp(7);
-            appList.addView(row, rowParams);
+            apps.removeIf(info -> getPackageName().equals(
+                    info.getApplicationInfo().packageName));
+            apps.sort(Comparator.comparing(
+                    info -> info.getLabel().toString().toLowerCase(Locale.ROOT)));
 
-            ImageView icon = new ImageView(this);
-            Drawable drawable = info.getBadgedIcon(0);
-            if (drawable != null) icon.setImageDrawable(drawable);
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(40), dp(40));
-            iconParams.rightMargin = dp(11);
-            row.addView(icon, iconParams);
+            if (apps.isEmpty()) {
+                appList.addView(text(
+                        isCurrent
+                                ? "No launchable apps were found in this profile."
+                                : "No launchable apps are visible in this work profile yet.",
+                        12, MUTED, false));
+                continue;
+            }
 
-            LinearLayout names = new LinearLayout(this);
-            names.setOrientation(LinearLayout.VERTICAL);
-            names.addView(text(info.getLabel().toString(), 14, WHITE, true));
-            names.addView(text(info.getApplicationInfo().packageName, 10, MUTED, false));
-            row.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
-
-            TextView open = text("OPEN", 11, BLUE, true);
-            row.addView(open);
-
-            row.setOnClickListener(v -> {
-                try {
-                    launcherApps.startMainActivity(
-                            info.getComponentName(),
-                            Process.myUserHandle(),
-                            new Rect(),
-                            new Bundle());
-                } catch (SecurityException | IllegalStateException exception) {
-                    Toast.makeText(
-                            this,
-                            "Android did not allow that app to launch.",
-                            Toast.LENGTH_LONG).show();
-                }
-            });
+            for (LauncherActivityInfo info : apps) {
+                addAppRow(info, profile);
+            }
         }
     }
 
+    private void addAppRow(LauncherActivityInfo info, UserHandle profile) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(9), dp(10), dp(9));
+        row.setBackground(roundRect(TILE, 14));
+
+        LinearLayout.LayoutParams rowParams = params(-1, -2);
+        rowParams.topMargin = dp(7);
+        appList.addView(row, rowParams);
+
+        ImageView icon = new ImageView(this);
+        Drawable drawable = info.getBadgedIcon(0);
+        if (drawable != null) icon.setImageDrawable(drawable);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+        iconParams.rightMargin = dp(11);
+        row.addView(icon, iconParams);
+
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        names.addView(text(info.getLabel().toString(), 14, WHITE, true));
+        names.addView(text(info.getApplicationInfo().packageName, 10, MUTED, false));
+        row.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView open = text("OPEN", 11, BLUE, true);
+        row.addView(open);
+
+        row.setOnClickListener(v -> {
+            try {
+                launcherApps.startMainActivity(
+                        info.getComponentName(),
+                        profile,
+                        new Rect(),
+                        new Bundle());
+            } catch (SecurityException exception) {
+                Toast.makeText(
+                        this,
+                        "Open the app from that profile's own drawer.",
+                        Toast.LENGTH_LONG).show();
+            } catch (RuntimeException exception) {
+                Toast.makeText(
+                        this,
+                        "Android could not launch that app from this profile.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void buildProfileCard() {
+        LinearLayout profileCard = card(root);
+        TextView heading = text("SECONDARY WORK PROFILE", 11, BLUE, true);
+        heading.setLetterSpacing(0.08f);
+        profileCard.addView(heading);
+
+        profileStatus = text("Checking whether Android allows work-profile setup…",
+                12, MUTED, false);
+        LinearLayout.LayoutParams statusParams = params(-1, -2);
+        statusParams.topMargin = dp(9);
+        profileCard.addView(profileStatus, statusParams);
+
+        profileButton = button("Set up secondary profile");
+        LinearLayout.LayoutParams setupParams = params(-1, dp(48));
+        setupParams.topMargin = dp(12);
+        profileCard.addView(profileButton, setupParams);
+        profileButton.setOnClickListener(v -> beginProfileProvisioning());
+
+        robloxButton = button("Install Roblox in this profile");
+        LinearLayout.LayoutParams robloxParams = params(-1, dp(48));
+        robloxParams.topMargin = dp(12);
+        profileCard.addView(robloxButton, robloxParams);
+        robloxButton.setVisibility(View.GONE);
+        robloxButton.setOnClickListener(v -> installOrOpenRobloxInThisProfile());
+    }
+
+    private void refreshProfileControls() {
+        if (profileStatus == null || profileButton == null || robloxButton == null) return;
+
+        DevicePolicyManager dpm =
+                (DevicePolicyManager) getSystemService(Context.DEVICE_POLICY_SERVICE);
+        currentProfileIsOwner = dpm != null && dpm.isProfileOwnerApp(getPackageName());
+
+        profileButton.setVisibility(View.GONE);
+        robloxButton.setVisibility(View.GONE);
+
+        if (currentProfileIsOwner) {
+            profileStatus.setText(
+                    "This is the RMUL copy inside the managed work profile. "
+                            + "The app list above belongs to this profile. Install or open Roblox here.");
+            robloxButton.setText(isRobloxInstalledInCurrentProfile()
+                    ? "Open Roblox in this profile"
+                    : "Install Roblox in this profile");
+            robloxButton.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        if (dpm == null) {
+            profileStatus.setText(
+                    "Android's device-policy service is unavailable. Use the phone's built-in "
+                            + "Dual Apps or Work Profile feature, if provided.");
+            return;
+        }
+
+        if (dpm.isDeviceOwnerApp(getPackageName())) {
+            profileStatus.setText(
+                    "This RMUL instance already manages the device. It cannot start a second "
+                            + "work-profile enrollment from here.");
+            return;
+        }
+
+        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS)) {
+            profileStatus.setText(
+                    "This phone does not expose Android managed-user support. Use its built-in "
+                            + "Dual Apps or Work Profile feature, if available.");
+            return;
+        }
+
+        if (hasVisibleSecondaryProfile()) {
+            profileStatus.setText(
+                    "Android already reports a secondary profile. Open RMUL from that profile's "
+                            + "own app drawer to install and launch Roblox there. The work-profile "
+                            + "copy owns Open for apps in that profile.");
+            return;
+        }
+
+        UserManager userManager = (UserManager) getSystemService(Context.USER_SERVICE);
+        if (userManager != null
+                && userManager.hasUserRestriction(UserManager.DISALLOW_ADD_MANAGED_PROFILE)) {
+            profileStatus.setText(
+                    "The device administrator has blocked adding another managed profile. "
+                            + "Use the phone's built-in Dual Apps or Work Profile feature, if available.");
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= 24 && dpm.isDeviceManaged()) {
+            profileStatus.setText(
+                    "Android reports that this device is already managed. RMUL will not try to "
+                            + "create another profile. Use the existing administrator's profile tools.");
+            return;
+        }
+
+        if (!dpm.isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)) {
+            profileStatus.setText(
+                    "Android or this phone's manufacturer currently blocks third-party work-profile "
+                            + "provisioning. This is common on consumer phones. Use the phone's "
+                            + "built-in Dual Apps or Work Profile tool instead.");
+            return;
+        }
+
+        Intent provisioningIntent =
+                new Intent(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE);
+        if (provisioningIntent.resolveActivity(getPackageManager()) == null) {
+            profileStatus.setText(
+                    "No Android managed-profile setup activity is installed on this phone. "
+                            + "Use the phone's built-in Dual Apps or Work Profile feature, if available.");
+            return;
+        }
+
+        profileStatus.setText(
+                "Android reports that work-profile provisioning is available. "
+                        + "The system setup screen will decide whether this phone permits RMUL "
+                        + "to become the profile owner.");
+        profileButton.setVisibility(View.VISIBLE);
+    }
+
+    private boolean hasVisibleSecondaryProfile() {
+        if (launcherApps == null) return false;
+        try {
+            return launcherApps.getProfiles().size() > 1;
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
+    private void beginProfileProvisioning() {
+        refreshProfileControls();
+        if (profileButton == null || profileButton.getVisibility() != View.VISIBLE) return;
+
+        Intent provisioningIntent = ProvisioningIntents.createManagedProfileIntent(this);
+        if (provisioningIntent.resolveActivity(getPackageManager()) == null) {
+            profileStatus.setText(
+                    "This phone has no managed-profile provisioning activity. "
+                            + "Use its built-in Dual Apps or Work Profile option instead.");
+            profileButton.setVisibility(View.GONE);
+            return;
+        }
+
+        try {
+            startActivityForResult(provisioningIntent, REQUEST_PROFILE_PROVISIONING);
+            profileStatus.setText(
+                    "Android's work-profile setup is open. Continue only if you recognise and "
+                            + "approve the system setup screens.");
+        } catch (SecurityException exception) {
+            profileStatus.setText(
+                    "Android denied third-party work-profile setup on this phone. "
+                            + "Use the phone's built-in Dual Apps or Work Profile feature instead.");
+            profileButton.setVisibility(View.GONE);
+        } catch (RuntimeException exception) {
+            profileStatus.setText(
+                    "Android could not start managed-profile setup. This phone may block "
+                            + "third-party profile owners; use its built-in Dual Apps or Work Profile feature.");
+            profileButton.setVisibility(View.GONE);
+        }
+    }
+
+    private boolean isRobloxInstalledInCurrentProfile() {
+        if (launcherApps == null) return false;
+        try {
+            return !launcherApps.getActivityList(
+                    ROBLOX_PACKAGE_NAME, Process.myUserHandle()).isEmpty();
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
+    private void installOrOpenRobloxInThisProfile() {
+        if (!currentProfileIsOwner) {
+            profileStatus.setText(
+                    "Open RMUL from the work-profile app drawer to install Roblox in that profile.");
+            return;
+        }
+
+        try {
+            List<LauncherActivityInfo> robloxActivities =
+                    launcherApps.getActivityList(ROBLOX_PACKAGE_NAME, Process.myUserHandle());
+            if (!robloxActivities.isEmpty()) {
+                LauncherActivityInfo roblox = robloxActivities.get(0);
+                launcherApps.startMainActivity(
+                        roblox.getComponentName(),
+                        Process.myUserHandle(),
+                        new Rect(),
+                        new Bundle());
+                return;
+            }
+        } catch (SecurityException exception) {
+            profileStatus.setText(
+                    "Android did not allow RMUL to open Roblox. Open Roblox from this work "
+                            + "profile's own app drawer.");
+            return;
+        } catch (RuntimeException exception) {
+            // Continue to the app-store shortcut below.
+        }
+
+        if (Build.VERSION.SDK_INT >= 35) {
+            try {
+                IntentSender market = launcherApps.getAppMarketActivityIntent(
+                        ROBLOX_PACKAGE_NAME, Process.myUserHandle());
+                if (market == null) {
+                    showManagedPlayAccountRequirement();
+                    return;
+                }
+                startIntentSender(market, null, 0, 0, 0);
+                profileStatus.setText(
+                        "The work-profile app store opened. Find Roblox and install it in this profile.");
+                return;
+            } catch (IntentSender.SendIntentException | RuntimeException exception) {
+                showManagedPlayAccountRequirement();
+                return;
+            }
+        }
+
+        Intent marketIntent = new Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("market://details?id=" + ROBLOX_PACKAGE_NAME));
+        if (marketIntent.resolveActivity(getPackageManager()) != null) {
+            try {
+                startActivity(marketIntent);
+                profileStatus.setText(
+                        "The work-profile app store opened. Install Roblox in this profile.");
+            } catch (RuntimeException exception) {
+                showManagedPlayAccountRequirement();
+            }
+        } else {
+            showManagedPlayAccountRequirement();
+        }
+    }
+
+    private void showManagedPlayAccountRequirement() {
+        profileStatus.setText(
+                "No app store is available in this work profile. Add or enable a managed "
+                        + "Google Play account in the work profile, then install Roblox there. "
+                        + "RMUL does not copy Play services or account logins.");
+    }
 
     private void configurePreviewCompatibility() {
         String androidVersion = "Android " + Build.VERSION.RELEASE
@@ -406,6 +705,21 @@ public final class MainActivity extends Activity {
     @Deprecated
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode == REQUEST_PROFILE_PROVISIONING) {
+            if (resultCode == RESULT_OK) {
+                profileStatus.setText(
+                        "Android accepted the provisioning step. The work profile will appear " +
+                        "only after the system finishes setup and enables it.");
+            } else {
+                profileStatus.setText(
+                        "Work-profile setup was canceled or rejected by Android. " +
+                        "This phone may only allow its built-in Dual Apps or Work Profile tool.");
+            }
+            refreshProfileControls();
+            loadLocalApps();
+            return;
+        }
 
         if (requestCode != REQUEST_CAPTURE) return;
 
