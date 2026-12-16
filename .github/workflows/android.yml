@@ -7,6 +7,9 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   assemble:
     runs-on: ubuntu-latest
@@ -28,9 +31,28 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
 
+      - name: Generate APK checksum
+        run: sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
+
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: rmul-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
           if-no-files-found: error
+
+      - name: Publish GitHub pre-release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish RMUL release:')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: v0.1.0-alpha.1
+        run: |
+          gh release create "$RELEASE_TAG" \
+            app/build/outputs/apk/debug/app-debug.apk \
+            app/build/outputs/apk/debug/app-debug.apk.sha256 \
+            --target "$GITHUB_SHA" \
+            --title "RMUL v0.1.0-alpha.1" \
+            --prerelease \
+            --notes "Initial RMUL Android profile-manager MVP. This is a debug-signed preview build for testing on supported Android devices. It uses Android managed-profile APIs and does not virtualize apps inside its own process or bypass app integrity and anti-cheat checks. Device/OEM compatibility and real-device testing are still required."
