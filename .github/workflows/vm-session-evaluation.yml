@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -50,3 +50,24 @@ jobs:
             session-probe/build/outputs/apk/debug/session-probe-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
+
+      - name: Prepare standalone Session Probe release asset
+        if: github.event_name == 'push' && github.ref == 'refs/heads/vm-session-evaluation'
+        run: |
+          cp session-probe/build/outputs/apk/debug/session-probe-debug.apk RMUL-Session-Probe-v0.1.0-alpha.2.apk
+          sha256sum RMUL-Session-Probe-v0.1.0-alpha.2.apk > RMUL-Session-Probe-v0.1.0-alpha.2.apk.sha256
+
+      - name: Publish standalone Session Probe prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/vm-session-evaluation'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: session-probe-v0.1.0-alpha.2
+        run: |
+          gh release create "$RELEASE_TAG" \\
+            RMUL-Session-Probe-v0.1.0-alpha.2.apk \\
+            RMUL-Session-Probe-v0.1.0-alpha.2.apk.sha256 \\
+            --target "$GITHUB_SHA" \\
+            --title "RMUL Session Probe v0.1.0-alpha.2" \\
+            --prerelease \\
+            --latest=false \\
+            --notes "Standalone test APK for Android-managed profile isolation and process memory measurement. This is not the main RMUL app, not an Android virtual machine, and not a Roblox compatibility build. Debug-signed test APK; install the same APK in the personal and managed work profiles and compare the independent reports. The release does not replace or update the RMUL app."
