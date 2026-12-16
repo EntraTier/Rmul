@@ -14,8 +14,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "0.3.0-alpha.10" // PiP permission and lifecycle diagnostics
+        versionCode = 14
+        versionName = "0.3.0-alpha.11" // Virtualization capability diagnostics
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

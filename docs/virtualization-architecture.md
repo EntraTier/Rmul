@@ -50,7 +50,7 @@ Evaluate these options against that device:
 
 ## Proposed implementation phases
 
-1. **Capability probe:** add a diagnostic screen that reports Android version, ABI, RAM class, graphics renderer, managed-profile support, and only documented/public virtualization capability indicators. Do not request root or hidden permissions.
+1. **Capability probe (scaffolded):** RMUL now has a read-only diagnostic screen for Android version, ABI, RAM, storage, OpenGL renderer, managed-profile/PiP support, AVF feature flag, and whether this APK holds the restricted VM permission. It uses public APIs and does not request root or hidden permissions. Device-specific results still require running the APK on the target phone.
 2. **Engine evaluation:** compare candidate engines for license, active maintenance, supported Android versions, ABI coverage, native graphics, multi-process behavior, and app compatibility. Do not import an engine into the production app yet.
 3. **Minimal proof of concept:** launch a harmless test application in one isolated session, verify persistence, input, audio, graphics, storage separation, and lifecycle behavior.
 4. **Multi-session test:** measure memory and frame performance for two sessions before adding a session manager.
@@ -67,6 +67,6 @@ Evaluate these options against that device:
 - Unsupported devices receive a clear explanation rather than a crash or false success.
 - No release claim is made until real-device tests pass.
 
-## Immediate next input required
+## Current implementation status\n\n- Added `VirtualizationDiagnosticsActivity` as a separate screen launched from the RMUL dashboard.\n- Added a branch-specific GitHub Actions workflow that builds a debug APK artifact without publishing a release or modifying `main`.\n- The diagnostic reports capability signals only; it does not start a VM or prove Roblox compatibility.\n\n## Immediate next input required
 
 The exact target phone model, Android version, RAM, and root status are required before choosing an implementation path.

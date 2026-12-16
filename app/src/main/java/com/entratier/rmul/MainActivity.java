@@ -46,6 +46,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import com.entratier.rmul.admin.ProvisioningIntents;
+import com.entratier.rmul.diagnostics.VirtualizationDiagnosticsActivity;
 import com.entratier.rmul.admin.RmulAdminReceiver;
 import com.entratier.rmul.preview.ScreenPreviewService;
 import com.entratier.rmul.update.GithubReleaseChecker;
@@ -268,6 +269,23 @@ public final class MainActivity extends Activity {
                 checkForUpdates(true);
             }
         });
+
+        LinearLayout diagnosticsCard = card(root);
+        TextView diagnosticsHeading = text("VIRTUALIZATION RESEARCH", 11, BLUE, true);
+        diagnosticsHeading.setLetterSpacing(0.08f);
+        diagnosticsCard.addView(diagnosticsHeading);
+        TextView diagnosticsExplanation = text(
+                "Check this phone's public virtualization signals, RAM, CPU architecture, storage, and graphics before choosing a VM or app-container prototype.",
+                12, MUTED, false);
+        LinearLayout.LayoutParams diagnosticsExplanationParams = params(-1, -2);
+        diagnosticsExplanationParams.topMargin = dp(8);
+        diagnosticsCard.addView(diagnosticsExplanation, diagnosticsExplanationParams);
+        Button diagnosticsButton = button("Open virtualization capability check");
+        LinearLayout.LayoutParams diagnosticsButtonParams = params(-1, dp(48));
+        diagnosticsButtonParams.topMargin = dp(10);
+        diagnosticsCard.addView(diagnosticsButton, diagnosticsButtonParams);
+        diagnosticsButton.setOnClickListener(v ->
+                startActivity(new Intent(this, VirtualizationDiagnosticsActivity.class)));
 
         LinearLayout previewCard = card(root);
         TextView previewHeading = text("LIVE APP WINDOW", 11, BLUE, true);
