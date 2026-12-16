@@ -206,7 +206,7 @@ public final class MainActivity extends Activity {
 
         TextView title = text("RMUL", 34, WHITE, true);
         titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        TextView version = text("ALPHA 0.3", 10, GREEN, true);
+        TextView version = text(BuildConfig.VERSION_NAME.toUpperCase(Locale.ROOT), 10, GREEN, true);
         titleRow.addView(version);
 
         TextView subtitle = text(
