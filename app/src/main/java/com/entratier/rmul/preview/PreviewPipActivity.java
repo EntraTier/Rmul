@@ -51,6 +51,7 @@ public final class PreviewPipActivity extends Activity {
                 finish();
                 return;
             }
+            previewService.setPipPresentationActive(true);
             attachPreviewSurface();
             updatePictureInPictureParams();
             previewSurface.post(PreviewPipActivity.this::enterPipMode);
@@ -233,6 +234,9 @@ public final class PreviewPipActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (previewService != null) {
+            previewService.setPipPresentationActive(false);
+        }
         if (isFinishing() && !keepCaptureOnExit
                 && previewService != null && previewService.isProjectionActive()) {
             previewService.stopCaptureByUser();
