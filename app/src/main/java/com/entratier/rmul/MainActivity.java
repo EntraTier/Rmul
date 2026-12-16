@@ -84,6 +84,18 @@ public final class MainActivity extends Activity {
                 updatePreviewUi(false, reason);
             });
         }
+
+        @Override
+        public void onCapturedContentVisibilityChanged(boolean visible) {
+            runOnUiThread(() -> {
+                if (previewStatus == null) return;
+                if (visible) {
+                    previewStatus.setText("Selected app window is visible to Android. Waiting for preview frames; this does not yet confirm an image is displayed.");
+                } else {
+                    previewStatus.setText("Selected app window is hidden or covered. Android may stop sending visible frames. Bring the selected app to the foreground; RMUL's dashboard cannot display its live window while RMUL covers it.");
+                }
+            });
+        }
     };
 
     private final ServiceConnection previewConnection = new ServiceConnection() {
@@ -96,7 +108,9 @@ public final class MainActivity extends Activity {
             previewService.setListener(previewListener);
             attachPreviewSurface();
             if (previewService.isProjectionActive()) {
-                updatePreviewUi(true, "Connected to Android's selected app-window stream.");
+                updatePreviewUi(true, previewService.isCapturedContentVisible()
+                        ? "Capture session active. Waiting for visible app-window frames."
+                        : "Capture session active, but Android reports the selected app window is not visible.");
             }
         }
 
