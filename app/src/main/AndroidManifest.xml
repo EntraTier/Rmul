@@ -5,6 +5,10 @@
         android:name="android.software.managed_users"
         android:required="false" />
 
+    <uses-feature
+        android:name="android.software.picture_in_picture"
+        android:required="false" />
+
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
