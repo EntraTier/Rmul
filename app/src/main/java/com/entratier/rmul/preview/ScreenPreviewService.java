@@ -17,6 +17,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.view.Surface;
+import android.view.SurfaceHolder;
 
 import com.entratier.rmul.MainActivity;
 
@@ -35,6 +36,9 @@ public final class ScreenPreviewService extends Service {
     private MediaProjection projection;
     private VirtualDisplay virtualDisplay;
     private Surface previewSurface;
+    private SurfaceHolder previewSurfaceHolder;
+    private int surfaceBufferWidth;
+    private int surfaceBufferHeight;
     private int previewWidth;
     private int previewHeight;
     private int densityDpi;
@@ -159,18 +163,24 @@ public final class ScreenPreviewService extends Service {
         return projection != null && !ending && capturedContentVisible;
     }
 
-    public void attachPreviewSurface(Surface surface, int width, int height, int density) {
-        if (surface == null || !surface.isValid() || ending) return;
+    public void attachPreviewSurface(SurfaceHolder holder, int width, int height, int density) {
+        if (holder == null || ending) return;
 
-        previewSurface = surface;
+        previewSurfaceHolder = holder;
         previewWidth = Math.max(1, width);
         previewHeight = Math.max(1, height);
         densityDpi = Math.max(1, density);
+        updatePreviewSurfaceBufferSize();
+        previewSurface = holder.getSurface();
+        if (previewSurface == null || !previewSurface.isValid()) return;
         createVirtualDisplayIfReady();
     }
 
     public void detachPreviewSurface() {
         previewSurface = null;
+        previewSurfaceHolder = null;
+        surfaceBufferWidth = 0;
+        surfaceBufferHeight = 0;
         if (virtualDisplay != null) {
             virtualDisplay.setSurface(null);
         }
@@ -184,10 +194,16 @@ public final class ScreenPreviewService extends Service {
 
         try {
             if (virtualDisplay == null) {
+                int initialWidth = capturedWidth > 0 ? capturedWidth : previewWidth;
+                int initialHeight = capturedHeight > 0 ? capturedHeight : previewHeight;
+                updatePreviewSurfaceBufferSize();
+                previewSurface = previewSurfaceHolder != null
+                        ? previewSurfaceHolder.getSurface() : previewSurface;
+                if (previewSurface == null || !previewSurface.isValid()) return;
                 virtualDisplay = projection.createVirtualDisplay(
                         "RMUL selected-app preview",
-                        previewWidth,
-                        previewHeight,
+                        initialWidth,
+                        initialHeight,
                         densityDpi,
                         DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                         previewSurface,
@@ -211,6 +227,12 @@ public final class ScreenPreviewService extends Service {
         try {
             // Android reports the selected app-window's real dimensions. Using the
             // preview card's small dimensions here can crop or distort the captured image.
+            // Android requires the output Surface buffer to track the captured
+            // region as well as resizing the VirtualDisplay itself.
+            updatePreviewSurfaceBufferSize();
+            if (previewSurfaceHolder != null) {
+                previewSurface = previewSurfaceHolder.getSurface();
+            }
             virtualDisplay.resize(capturedWidth, capturedHeight, densityDpi);
             if (previewSurface != null && previewSurface.isValid()) {
                 virtualDisplay.setSurface(previewSurface);
@@ -218,6 +240,17 @@ public final class ScreenPreviewService extends Service {
         } catch (SecurityException | IllegalStateException exception) {
             finishSession("Android could not resize the selected app-window preview.");
         }
+    }
+
+    private void updatePreviewSurfaceBufferSize() {
+        if (previewSurfaceHolder == null) return;
+        int width = capturedWidth > 0 ? capturedWidth : previewWidth;
+        int height = capturedHeight > 0 ? capturedHeight : previewHeight;
+        if (width <= 0 || height <= 0) return;
+        if (width == surfaceBufferWidth && height == surfaceBufferHeight) return;
+        previewSurfaceHolder.setFixedSize(width, height);
+        surfaceBufferWidth = width;
+        surfaceBufferHeight = height;
     }
 
     public void stopCaptureByUser() {
@@ -258,6 +291,9 @@ public final class ScreenPreviewService extends Service {
             virtualDisplay = null;
         }
         previewSurface = null;
+        previewSurfaceHolder = null;
+        surfaceBufferWidth = 0;
+        surfaceBufferHeight = 0;
         capturedContentVisible = false;
         capturedWidth = 0;
         capturedHeight = 0;
