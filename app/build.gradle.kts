@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 5
-        versionName = "0.3.0-alpha.2"
+        versionName = "0.3.0-alpha.2" // Live preview sizing and background-service reconnect fix
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
