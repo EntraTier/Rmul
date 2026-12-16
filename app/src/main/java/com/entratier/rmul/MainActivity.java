@@ -179,6 +179,12 @@ public final class MainActivity extends Activity {
             refreshProfileControls();
             loadLocalApps();
         }
+        // Returning from PiP may destroy the PiP Surface before this Activity
+        // resumes. Reattach the dashboard Surface to the still-running capture.
+        if (bound && previewService != null && previewService.isProjectionActive()) {
+            attachPreviewSurface();
+            updatePreviewUi(true, "Capture session active. Dashboard preview reattached.");
+        }
         refreshDownloadedUpdateState();
     }
 
