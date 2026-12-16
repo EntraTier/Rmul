@@ -1,22 +1,27 @@
 package com.entratier.rmul;
 
+import android.Manifest;
 import android.app.Activity;
-import android.app.admin.DevicePolicyManager;
-import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
+import android.content.ServiceConnection;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.media.projection.MediaProjectionManager;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.IBinder;
 import android.os.Process;
-import android.os.UserHandle;
 import android.view.Gravity;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -25,400 +30,326 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import com.entratier.rmul.admin.RmulAdminReceiver;
+import com.entratier.rmul.preview.ScreenPreviewService;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final int REQUEST_PROFILE_PROVISIONING = 4101;
-    private static final int REQUEST_PROFILE_APP_MARKET = 4102;
+    private static final int REQUEST_CAPTURE = 5101;
+    private static final int REQUEST_NOTIFICATIONS = 5102;
 
-    private static final int COLOR_BACKGROUND = Color.rgb(11, 16, 32);
-    private static final int COLOR_SURFACE = Color.rgb(23, 31, 52);
-    private static final int COLOR_SURFACE_ALT = Color.rgb(31, 42, 67);
-    private static final int COLOR_TEXT = Color.rgb(241, 245, 255);
-    private static final int COLOR_MUTED = Color.rgb(164, 178, 205);
-    private static final int COLOR_ACCENT = Color.rgb(130, 169, 255);
+    private static final int BG = Color.rgb(10, 15, 29);
+    private static final int PANEL = Color.rgb(22, 30, 49);
+    private static final int TILE = Color.rgb(31, 42, 65);
+    private static final int WHITE = Color.rgb(242, 246, 255);
+    private static final int MUTED = Color.rgb(163, 178, 204);
+    private static final int BLUE = Color.rgb(128, 169, 255);
+    private static final int GREEN = Color.rgb(126, 220, 176);
 
     private LauncherApps launcherApps;
-    private DevicePolicyManager devicePolicyManager;
-    private LinearLayout content;
-    private LinearLayout profileContainer;
-    private TextView statusText;
-    private Button setupButton;
+    private LinearLayout root;
+    private LinearLayout appList;
+    private SurfaceView previewSurface;
+    private TextView previewStatus;
+    private Button previewButton;
+
+    private ScreenPreviewService previewService;
+    private boolean bound;
+    private boolean captureRequested;
+
+    private final ScreenPreviewService.PreviewListener previewListener = new ScreenPreviewService.PreviewListener() {
+        @Override
+        public void onPreviewStopped(String reason) {
+            runOnUiThread(() -> {
+                captureRequested = false;
+                updatePreviewUi(false, reason);
+            });
+        }
+    };
+
+    private final ServiceConnection previewConnection = new ServiceConnection() {
+        @Override
+        public void onServiceConnected(ComponentName name, IBinder binder) {
+            ScreenPreviewService.LocalBinder localBinder =
+                    (ScreenPreviewService.LocalBinder) binder;
+            previewService = localBinder.getService();
+            bound = true;
+            previewService.setListener(previewListener);
+            attachPreviewSurface();
+            if (previewService.isProjectionActive()) {
+                updatePreviewUi(true, "Connected to Android's selected app-window stream.");
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(ComponentName name) {
+            bound = false;
+            previewService = null;
+            captureRequested = false;
+            updatePreviewUi(false, "Preview service disconnected.");
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-
         launcherApps = (LauncherApps) getSystemService(LAUNCHER_APPS_SERVICE);
-        devicePolicyManager = (DevicePolicyManager) getSystemService(DEVICE_POLICY_SERVICE);
-
-        buildScreen();
-        refreshProfilesAndApps();
+        buildDashboard();
+        loadLocalApps();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (content != null) {
-            refreshProfilesAndApps();
+        if (launcherApps != null && appList != null) {
+            loadLocalApps();
         }
     }
 
-    private void buildScreen() {
-        ScrollView scrollView = new ScrollView(this);
-        scrollView.setFillViewport(true);
-        scrollView.setBackgroundColor(COLOR_BACKGROUND);
+    private void buildDashboard() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(BG);
 
-        content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(22), dp(28), dp(22), dp(28));
-        scrollView.addView(content);
-        setContentView(scrollView);
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(26), dp(20), dp(28));
+        scroll.addView(root);
+        setContentView(scroll);
 
-        TextView eyebrow = text("ANDROID PROFILE MANAGER", 11, COLOR_ACCENT, true);
+        TextView eyebrow = text("ENTRATIER  /  ANDROID WORKSPACE", 10, BLUE, true);
         eyebrow.setLetterSpacing(0.12f);
-        content.addView(eyebrow);
+        root.addView(eyebrow);
 
-        TextView title = text("RMUL", 34, COLOR_TEXT, true);
-        LinearLayout.LayoutParams titleParams = params(-2, -2);
-        titleParams.topMargin = dp(5);
-        content.addView(title, titleParams);
+        LinearLayout titleRow = new LinearLayout(this);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams titleRowParams = params(-1, -2);
+        titleRowParams.topMargin = dp(5);
+        root.addView(titleRow, titleRowParams);
+
+        TextView title = text("RMUL", 34, WHITE, true);
+        titleRow.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView version = text("ALPHA 0.2", 10, GREEN, true);
+        titleRow.addView(version);
 
         TextView subtitle = text(
-                "Keep app installations separated by Android profile.",
-                15, COLOR_MUTED, false);
+                "A local app workspace with an optional live app-window preview.",
+                14, MUTED, false);
         LinearLayout.LayoutParams subtitleParams = params(-1, -2);
-        subtitleParams.topMargin = dp(4);
-        content.addView(subtitle, subtitleParams);
+        subtitleParams.topMargin = dp(3);
+        root.addView(subtitle, subtitleParams);
 
-        LinearLayout statusCard = card();
-        TextView statusTitle = text("DEVICE STATUS", 11, COLOR_ACCENT, true);
-        statusTitle.setLetterSpacing(0.08f);
-        statusCard.addView(statusTitle);
+        LinearLayout previewCard = card(root);
+        TextView previewHeading = text("LIVE APP WINDOW", 11, BLUE, true);
+        previewHeading.setLetterSpacing(0.08f);
+        previewCard.addView(previewHeading);
 
-        statusText = text("Checking profile support…", 14, COLOR_TEXT, false);
+        TextView previewExplanation = text(
+                "Choose an app window in Android's screen-sharing prompt. RMUL will show its live picture here. The selected app still runs normally under Android; this preview is view-only.",
+                13, MUTED, false);
+        LinearLayout.LayoutParams explanationParams = params(-1, -2);
+        explanationParams.topMargin = dp(9);
+        previewCard.addView(previewExplanation, explanationParams);
+
+        previewStatus = text(
+                "Preview stopped. Start a session to request Android's permission.",
+                12, MUTED, false);
         LinearLayout.LayoutParams statusParams = params(-1, -2);
-        statusParams.topMargin = dp(10);
-        statusCard.addView(statusText, statusParams);
+        statusParams.topMargin = dp(12);
+        previewCard.addView(previewStatus, statusParams);
 
-        setupButton = button("Set up secondary profile");
-        setupButton.setOnClickListener(v -> beginProfileProvisioning());
-        LinearLayout.LayoutParams setupParams = params(-1, dp(52));
-        setupParams.topMargin = dp(16);
-        statusCard.addView(setupButton, setupParams);
-
-        TextView setupNote = text(
-                "Android will show its own setup and consent screens. RMUL cannot override device restrictions.",
-                12, COLOR_MUTED, false);
-        LinearLayout.LayoutParams noteParams = params(-1, -2);
-        noteParams.topMargin = dp(10);
-        statusCard.addView(setupNote, noteParams);
-
-        TextView appsHeader = text("AVAILABLE PROFILES", 12, COLOR_ACCENT, true);
-        appsHeader.setLetterSpacing(0.1f);
-        LinearLayout.LayoutParams headerParams = params(-1, -2);
-        headerParams.topMargin = dp(26);
-        content.addView(appsHeader, headerParams);
-
-        profileContainer = new LinearLayout(this);
-        profileContainer.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams profilesParams = params(-1, -2);
-        profilesParams.topMargin = dp(10);
-        content.addView(profileContainer, profilesParams);
-
-        TextView footer = text(
-                "Separate profiles mean separate app data. App compatibility and background activity remain controlled by Android and each app's developer.",
-                12, COLOR_MUTED, false);
-        LinearLayout.LayoutParams footerParams = params(-1, -2);
-        footerParams.topMargin = dp(22);
-        content.addView(footer, footerParams);
-    }
-
-    private void refreshProfilesAndApps() {
-        if (launcherApps == null || profileContainer == null) {
-            return;
-        }
-
-        profileContainer.removeAllViews();
-
-        boolean supportsManagedUsers = getPackageManager()
-                .hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS);
-        boolean thisIsProfileOwner = devicePolicyManager != null
-                && devicePolicyManager.isProfileOwnerApp(getPackageName());
-
-        List<UserHandle> profiles;
-        try {
-            profiles = launcherApps.getProfiles();
-        } catch (RuntimeException exception) {
-            profiles = Collections.singletonList(Process.myUserHandle());
-        }
-
-        if (profiles == null || profiles.isEmpty()) {
-            profiles = Collections.singletonList(Process.myUserHandle());
-        }
-
-        boolean hasSecondaryProfile = profiles.size() > 1;
-        StringBuilder status = new StringBuilder();
-
-        status.append(supportsManagedUsers
-                ? "This device reports managed-profile support."
-                : "This device does not report managed-profile support.");
-
-        status.append("\nAccessible profiles: ").append(profiles.size()).append(".");
-        if (thisIsProfileOwner) {
-            status.append("\nRMUL is the profile-owner app in this profile.");
-        }
-        if (hasSecondaryProfile) {
-            status.append("\nA secondary profile is visible to RMUL.");
-        } else {
-            status.append("\nNo additional profile is currently visible.");
-        }
-        statusText.setText(status.toString());
-
-        boolean canProvision = supportsManagedUsers
-                && !hasSecondaryProfile
-                && !thisIsProfileOwner
-                && devicePolicyManager != null
-                && devicePolicyManager.isProvisioningAllowed(
-                        DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE);
-
-        setupButton.setVisibility(canProvision ? View.VISIBLE : View.GONE);
-
-        UserHandle currentUser = Process.myUserHandle();
-        int secondaryIndex = 0;
-
-        for (UserHandle profile : profiles) {
-            boolean isCurrentProfile = currentUser.equals(profile);
-            String profileTitle;
-
-            if (isCurrentProfile) {
-                profileTitle = "This Android profile";
-            } else {
-                secondaryIndex++;
-                profileTitle = "Secondary profile " + secondaryIndex;
+        previewSurface = new SurfaceView(this);
+        previewSurface.setBackgroundColor(Color.BLACK);
+        LinearLayout.LayoutParams surfaceParams = params(-1, dp(220));
+        surfaceParams.topMargin = dp(10);
+        previewCard.addView(previewSurface, surfaceParams);
+        previewSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
+            @Override
+            public void surfaceCreated(SurfaceHolder holder) {
+                attachPreviewSurface();
             }
 
-            addProfileCard(profile, profileTitle, isCurrentProfile);
-        }
+            @Override
+            public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+                attachPreviewSurface();
+            }
 
-        if (!hasSecondaryProfile && supportsManagedUsers && !thisIsProfileOwner) {
-            TextView hint = text(
-                    "After Android finishes profile setup, return here and refresh. Install apps separately in the secondary profile to keep their data independent.",
-                    12, COLOR_MUTED, false);
-            LinearLayout.LayoutParams hintParams = params(-1, -2);
-            hintParams.topMargin = dp(12);
-            profileContainer.addView(hint, hintParams);
-        }
+            @Override
+            public void surfaceDestroyed(SurfaceHolder holder) {
+                if (bound && previewService != null) {
+                    previewService.detachPreviewSurface();
+                }
+            }
+        });
+
+        previewButton = button("Start live preview");
+        LinearLayout.LayoutParams previewButtonParams = params(-1, dp(50));
+        previewButtonParams.topMargin = dp(12);
+        previewCard.addView(previewButton, previewButtonParams);
+        previewButton.setOnClickListener(v -> {
+            if (captureRequested || (bound && previewService != null
+                    && previewService.isProjectionActive())) {
+                stopPreview();
+            } else {
+                requestPreviewPermissionsAndStart();
+            }
+        });
+
+        TextView privacy = text(
+                "Privacy: Android asks you to approve every capture. RMUL does not request microphone, accessibility, overlay, or storage access. You can stop sharing from RMUL or Android's screen-sharing indicator.",
+                11, MUTED, false);
+        LinearLayout.LayoutParams privacyParams = params(-1, -2);
+        privacyParams.topMargin = dp(10);
+        previewCard.addView(privacy, privacyParams);
+
+        TextView appHeader = text("APPS ON THIS PHONE", 11, BLUE, true);
+        appHeader.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams appHeaderParams = params(-1, -2);
+        appHeaderParams.topMargin = dp(24);
+        root.addView(appHeader, appHeaderParams);
+
+        TextView appHint = text(
+                "Open a native app normally, then return to RMUL and start an app-window preview. Native app controls remain in the Android app itself.",
+                12, MUTED, false);
+        LinearLayout.LayoutParams appHintParams = params(-1, -2);
+        appHintParams.topMargin = dp(7);
+        root.addView(appHint, appHintParams);
+
+        appList = new LinearLayout(this);
+        appList.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams listParams = params(-1, -2);
+        listParams.topMargin = dp(10);
+        root.addView(appList, listParams);
+
+        TextView roadmap = text(
+                "The old secondary-profile setup is paused while this in-app preview stage is tested. A preview is not an isolated app clone and cannot send touches into the captured app.",
+                11, MUTED, false);
+        LinearLayout.LayoutParams roadmapParams = params(-1, -2);
+        roadmapParams.topMargin = dp(22);
+        root.addView(roadmap, roadmapParams);
     }
 
-    private void addProfileCard(UserHandle profile, String profileTitle, boolean isCurrentProfile) {
-        LinearLayout panel = makeCard();
-        LinearLayout.LayoutParams panelParams = params(-1, -2);
-        panelParams.topMargin = dp(12);
-        profileContainer.addView(panel, panelParams);
+    private void loadLocalApps() {
+        if (appList == null || launcherApps == null) return;
+        appList.removeAllViews();
 
-        LinearLayout heading = new LinearLayout(this);
-        heading.setOrientation(LinearLayout.HORIZONTAL);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView title = text(profileTitle, 17, COLOR_TEXT, true);
-        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView profileTag = text(isCurrentProfile ? "CURRENT" : "ISOLATED", 10, COLOR_ACCENT, true);
-        heading.addView(profileTag);
-        panel.addView(heading);
-
-        if (!isCurrentProfile && android.os.Build.VERSION.SDK_INT >= 28) {
-            Button marketButton = button("Open this profile's app store");
-            LinearLayout.LayoutParams marketParams = params(-1, dp(46));
-            marketParams.topMargin = dp(12);
-            panel.addView(marketButton, marketParams);
-            marketButton.setOnClickListener(v -> openProfileAppMarket(profile));
-        }
-
-        List<LauncherActivityInfo> activities;
+        List<LauncherActivityInfo> apps;
         try {
-            activities = new ArrayList<>(launcherApps.getActivityList(null, profile));
+            apps = new ArrayList<>(
+                    launcherApps.getActivityList(null, Process.myUserHandle()));
         } catch (RuntimeException exception) {
-            TextView unavailable = text(
-                    "Android is not exposing this profile's app list right now.",
-                    13, COLOR_MUTED, false);
-            LinearLayout.LayoutParams unavailableParams = params(-1, -2);
-            unavailableParams.topMargin = dp(10);
-            panel.addView(unavailable, unavailableParams);
+            appList.addView(text(
+                    "Android did not allow RMUL to read the launchable app list.",
+                    13, MUTED, false));
             return;
         }
 
-        activities.removeIf(info -> getPackageName().equals(
+        apps.removeIf(info -> getPackageName().equals(
                 info.getApplicationInfo().packageName));
-
-        activities.sort(Comparator.comparing(
+        apps.sort(Comparator.comparing(
                 info -> info.getLabel().toString().toLowerCase(Locale.ROOT)));
 
-        TextView count = text(
-                activities.size() + " launchable app(s)",
-                12, COLOR_MUTED, false);
-        LinearLayout.LayoutParams countParams = params(-1, -2);
-        countParams.topMargin = dp(8);
-        panel.addView(count, countParams);
-
-        if (activities.isEmpty()) {
-            TextView empty = text(
-                    "No launchable apps were returned for this profile.",
-                    13, COLOR_MUTED, false);
-            LinearLayout.LayoutParams emptyParams = params(-1, -2);
-            emptyParams.topMargin = dp(10);
-            panel.addView(empty, emptyParams);
+        if (apps.isEmpty()) {
+            appList.addView(text("No launchable apps were found.", 13, MUTED, false));
             return;
         }
 
-        for (LauncherActivityInfo activityInfo : activities) {
-            panel.addView(appRow(activityInfo, profile));
+        for (LauncherActivityInfo info : apps) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(9), dp(10), dp(9));
+            row.setBackground(roundRect(TILE, 14));
+
+            LinearLayout.LayoutParams rowParams = params(-1, -2);
+            rowParams.topMargin = dp(7);
+            appList.addView(row, rowParams);
+
+            ImageView icon = new ImageView(this);
+            Drawable drawable = info.getBadgedIcon(0);
+            if (drawable != null) icon.setImageDrawable(drawable);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+            iconParams.rightMargin = dp(11);
+            row.addView(icon, iconParams);
+
+            LinearLayout names = new LinearLayout(this);
+            names.setOrientation(LinearLayout.VERTICAL);
+            names.addView(text(info.getLabel().toString(), 14, WHITE, true));
+            names.addView(text(info.getApplicationInfo().packageName, 10, MUTED, false));
+            row.addView(names, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            TextView open = text("OPEN", 11, BLUE, true);
+            row.addView(open);
+
+            row.setOnClickListener(v -> {
+                try {
+                    launcherApps.startMainActivity(
+                            info.getComponentName(),
+                            Process.myUserHandle(),
+                            new Rect(),
+                            new Bundle());
+                } catch (SecurityException | IllegalStateException exception) {
+                    Toast.makeText(
+                            this,
+                            "Android did not allow that app to launch.",
+                            Toast.LENGTH_LONG).show();
+                }
+            });
         }
     }
 
-    private View appRow(LauncherActivityInfo info, UserHandle profile) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(8), dp(10), dp(8), dp(10));
-
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(COLOR_SURFACE_ALT);
-        background.setCornerRadius(dp(12));
-        row.setBackground(background);
-
-        LinearLayout.LayoutParams rowParams = params(-1, -2);
-        rowParams.topMargin = dp(8);
-        row.setLayoutParams(rowParams);
-
-        ImageView icon = new ImageView(this);
-        Drawable drawable = info.getBadgedIcon(0);
-        if (drawable != null) {
-            icon.setImageDrawable(drawable);
+    private void requestPreviewPermissionsAndStart() {
+        if (Build.VERSION.SDK_INT < 34) {
+            previewStatus.setText(
+                    "App-only preview requires Android 14 or newer. Older Android versions only offer full-screen capture, which can mirror RMUL itself.");
+            return;
         }
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(42), dp(42));
-        iconParams.rightMargin = dp(12);
-        row.addView(icon, iconParams);
 
-        LinearLayout labels = new LinearLayout(this);
-        labels.setOrientation(LinearLayout.VERTICAL);
-        labels.addView(text(info.getLabel().toString(), 14, COLOR_TEXT, true));
-        labels.addView(text(
-                info.getApplicationInfo().packageName,
-                10, COLOR_MUTED, false));
-        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
-
-        TextView launch = text("OPEN", 11, COLOR_ACCENT, true);
-        row.addView(launch);
-
-        row.setOnClickListener(v -> launchApp(info, profile));
-        return row;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                    new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_NOTIFICATIONS);
+            return;
+        }
+        launchSystemCaptureConsent();
     }
 
-    private void launchApp(LauncherActivityInfo info, UserHandle profile) {
+    private void launchSystemCaptureConsent() {
+        MediaProjectionManager manager =
+                (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+        if (manager == null) {
+            previewStatus.setText("Android screen capture is not available on this device.");
+            return;
+        }
+
         try {
-            launcherApps.startMainActivity(
-                    info.getComponentName(),
-                    profile,
-                    new Rect(),
-                    new Bundle());
-        } catch (SecurityException | IllegalStateException exception) {
-            Toast.makeText(
-                    this,
-                    "Android did not allow RMUL to launch this profile's app. Open it from the profile's own app drawer.",
-                    Toast.LENGTH_LONG
-            ).show();
+            startActivityForResult(
+                    manager.createScreenCaptureIntent(),
+                    REQUEST_CAPTURE);
         } catch (RuntimeException exception) {
-            Toast.makeText(this, "The app could not be launched.", Toast.LENGTH_SHORT).show();
+            previewStatus.setText("Could not open Android's screen-sharing permission prompt.");
         }
     }
 
-    private void openProfileAppMarket(UserHandle profile) {
-        if (android.os.Build.VERSION.SDK_INT < 28) {
-            Toast.makeText(this, "Profile app-store shortcut needs Android 9 or newer.", Toast.LENGTH_LONG).show();
-            return;
-        }
-
-        try {
-            IntentSender sender = launcherApps.getAppMarketActivityIntent(null, profile);
-            if (sender == null) {
+    @Override
+    public void onRequestPermissionsResult(
+            int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_NOTIFICATIONS) {
+            if (grantResults.length == 0
+                    || grantResults[0] != PackageManager.PERMISSION_GRANTED) {
                 Toast.makeText(
                         this,
-                        "No app store is available in this profile. Use the profile's system app drawer or setup.",
-                        Toast.LENGTH_LONG
-                ).show();
-                return;
+                        "Notifications are off. Android may still show the active capture in system controls.",
+                        Toast.LENGTH_LONG).show();
             }
-
-            startIntentSenderForResult(
-                    sender,
-                    REQUEST_PROFILE_APP_MARKET,
-                    new Intent(),
-                    0,
-                    0,
-                    0
-            );
-        } catch (IntentSender.SendIntentException | SecurityException exception) {
-            Toast.makeText(
-                    this,
-                    "Android could not open an app store in this profile.",
-                    Toast.LENGTH_LONG
-            ).show();
-        }
-    }
-
-    private void beginProfileProvisioning() {
-        if (!getPackageManager().hasSystemFeature(PackageManager.FEATURE_MANAGED_USERS)) {
-            Toast.makeText(
-                    this,
-                    "This device does not report managed-profile support.",
-                    Toast.LENGTH_LONG
-            ).show();
-            return;
-        }
-
-        if (devicePolicyManager == null
-                || !devicePolicyManager.isProvisioningAllowed(
-                        DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)) {
-            Toast.makeText(
-                    this,
-                    "Android currently does not allow managed-profile provisioning on this device.",
-                    Toast.LENGTH_LONG
-            ).show();
-            return;
-        }
-
-        ComponentName adminComponent = new ComponentName(this, RmulAdminReceiver.class);
-        Intent provisioningIntent = new Intent(
-                DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE);
-        provisioningIntent.putExtra(
-                DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,
-                adminComponent.flattenToString());
-
-        if (provisioningIntent.resolveActivity(getPackageManager()) == null) {
-            Toast.makeText(
-                    this,
-                    "No Android managed-profile setup activity is available.",
-                    Toast.LENGTH_LONG
-            ).show();
-            return;
-        }
-
-        try {
-            startActivityForResult(provisioningIntent, REQUEST_PROFILE_PROVISIONING);
-        } catch (ActivityNotFoundException exception) {
-            Toast.makeText(
-                    this,
-                    "Android could not start managed-profile setup.",
-                    Toast.LENGTH_LONG
-            ).show();
+            launchSystemCaptureConsent();
         }
     }
 
@@ -427,33 +358,78 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == REQUEST_PROFILE_PROVISIONING) {
-            refreshProfilesAndApps();
-            if (resultCode == RESULT_OK) {
-                Toast.makeText(this, "Android reported that profile setup completed.", Toast.LENGTH_LONG).show();
-            } else {
-                Toast.makeText(this, "Profile setup was cancelled or could not be completed.", Toast.LENGTH_LONG).show();
-            }
+        if (requestCode != REQUEST_CAPTURE) return;
+
+        if (resultCode != RESULT_OK || data == null) {
+            captureRequested = false;
+            updatePreviewUi(false, "Screen sharing was not approved.");
+            return;
+        }
+
+        Intent serviceIntent = new Intent(this, ScreenPreviewService.class)
+                .setAction(ScreenPreviewService.ACTION_START)
+                .putExtra(ScreenPreviewService.EXTRA_RESULT_CODE, resultCode)
+                .putExtra(ScreenPreviewService.EXTRA_RESULT_DATA, data);
+
+        try {
+            startForegroundService(serviceIntent);
+            bound = bindService(serviceIntent, previewConnection, Context.BIND_AUTO_CREATE);
+            captureRequested = true;
+            updatePreviewUi(true, "Starting secure app-window preview…");
+        } catch (RuntimeException exception) {
+            captureRequested = false;
+            updatePreviewUi(false, "Android could not start the preview service.");
         }
     }
 
-    private LinearLayout card() {
-        LinearLayout panel = makeCard();
-        LinearLayout.LayoutParams panelParams = params(-1, -2);
-        panelParams.topMargin = dp(16);
-        content.addView(panel, panelParams);
-        return panel;
+    private void attachPreviewSurface() {
+        if (!bound || previewService == null || previewSurface == null) return;
+        Surface surface = previewSurface.getHolder().getSurface();
+        if (surface == null || !surface.isValid()) return;
+
+        Rect frame = previewSurface.getHolder().getSurfaceFrame();
+        int width = Math.max(1, frame.width());
+        int height = Math.max(1, frame.height());
+        int density = getResources().getDisplayMetrics().densityDpi;
+        previewService.attachPreviewSurface(surface, width, height, density);
     }
 
-    private LinearLayout makeCard() {
+    private void stopPreview() {
+        captureRequested = false;
+        if (bound && previewService != null) {
+            previewService.stopCaptureByUser();
+        } else {
+            stopService(new Intent(this, ScreenPreviewService.class));
+            updatePreviewUi(false, "Preview stopped.");
+        }
+    }
+
+    private void updatePreviewUi(boolean active, String message) {
+        if (previewStatus != null) previewStatus.setText(message);
+        if (previewButton != null) previewButton.setText(active ? "Stop live preview" : "Start live preview");
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing()) {
+            stopPreview();
+        }
+        if (bound) {
+            if (previewService != null) previewService.setListener(null);
+            unbindService(previewConnection);
+            bound = false;
+        }
+        super.onDestroy();
+    }
+
+    private LinearLayout card(LinearLayout parent) {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(16), dp(16), dp(16), dp(16));
-
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(COLOR_SURFACE);
-        background.setCornerRadius(dp(18));
-        panel.setBackground(background);
+        panel.setPadding(dp(15), dp(15), dp(15), dp(15));
+        panel.setBackground(roundRect(PANEL, 18));
+        LinearLayout.LayoutParams panelParams = params(-1, -2);
+        panelParams.topMargin = dp(18);
+        parent.addView(panel, panelParams);
         return panel;
     }
 
@@ -464,19 +440,24 @@ public final class MainActivity extends Activity {
         button.setTextSize(14);
         button.setTextColor(Color.WHITE);
         button.setBackgroundTintList(
-                android.content.res.ColorStateList.valueOf(Color.rgb(64, 105, 184)));
+                android.content.res.ColorStateList.valueOf(Color.rgb(57, 100, 181)));
         return button;
     }
 
-    private TextView text(String value, int sizeSp, int color, boolean bold) {
+    private TextView text(String value, int size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(sizeSp);
+        view.setTextSize(size);
         view.setTextColor(color);
-        if (bold) {
-            view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
-        }
+        if (bold) view.setTypeface(view.getTypeface(), android.graphics.Typeface.BOLD);
         return view;
+    }
+
+    private GradientDrawable roundRect(int color, int radiusDp) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radiusDp));
+        return drawable;
     }
 
     private LinearLayout.LayoutParams params(int width, int height) {
