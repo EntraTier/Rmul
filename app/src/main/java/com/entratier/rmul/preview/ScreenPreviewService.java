@@ -1,0 +1,292 @@
+package com.entratier.rmul.preview;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Intent;
+import android.hardware.display.DisplayManager;
+import android.hardware.display.VirtualDisplay;
+import android.media.projection.MediaProjection;
+import android.media.projection.MediaProjectionManager;
+import android.os.Binder;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.view.Surface;
+
+import com.entratier.rmul.MainActivity;
+import com.entratier.rmul.R;
+
+public final class ScreenPreviewService extends Service {
+    public static final String ACTION_START = "com.entratier.rmul.preview.START";
+    public static final String ACTION_STOP = "com.entratier.rmul.preview.STOP";
+    public static final String EXTRA_RESULT_CODE = "capture_result_code";
+    public static final String EXTRA_RESULT_DATA = "capture_result_data";
+
+    private static final String CHANNEL_ID = "rmul_live_preview";
+    private static final int NOTIFICATION_ID = 7401;
+
+    private final IBinder binder = new LocalBinder();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private MediaProjection projection;
+    private VirtualDisplay virtualDisplay;
+    private Surface previewSurface;
+    private int previewWidth;
+    private int previewHeight;
+    private int densityDpi;
+    private PreviewListener listener;
+    private boolean ending;
+
+    public interface PreviewListener {
+        void onPreviewStopped(String reason);
+    }
+
+    public final class LocalBinder extends Binder {
+        public ScreenPreviewService getService() {
+            return ScreenPreviewService.this;
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createNotificationChannel();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+
+        if (ACTION_STOP.equals(intent.getAction())) {
+            stopCaptureByUser();
+            return START_NOT_STICKY;
+        }
+
+        if (!ACTION_START.equals(intent.getAction())) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+
+        try {
+            Notification notification = buildNotification();
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        notification,
+                        android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(NOTIFICATION_ID, notification);
+            }
+
+            int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, 0);
+            Intent resultData;
+            if (Build.VERSION.SDK_INT >= 33) {
+                resultData = intent.getParcelableExtra(EXTRA_RESULT_DATA, Intent.class);
+            } else {
+                //noinspection deprecation
+                resultData = intent.getParcelableExtra(EXTRA_RESULT_DATA);
+            }
+
+            if (resultCode != RESULT_OK || resultData == null) {
+                finishSession("Android did not provide screen-capture permission.");
+                return START_NOT_STICKY;
+            }
+
+            MediaProjectionManager manager =
+                    (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
+            projection = manager.getMediaProjection(resultCode, resultData);
+            if (projection == null) {
+                finishSession("Android could not create the capture session.");
+                return START_NOT_STICKY;
+            }
+
+            projection.registerCallback(new MediaProjection.Callback() {
+                @Override
+                public void onStop() {
+                    finishSession("Screen sharing was stopped by Android or the user.");
+                }
+            }, mainHandler);
+
+            createVirtualDisplayIfReady();
+        } catch (SecurityException | IllegalStateException | RuntimeException exception) {
+            finishSession("Android refused to start the screen preview: " + exception.getClass().getSimpleName());
+        }
+
+        return START_NOT_STICKY;
+    }
+
+    public void setListener(PreviewListener listener) {
+        this.listener = listener;
+    }
+
+    public boolean isProjectionActive() {
+        return projection != null && !ending;
+    }
+
+    public void attachPreviewSurface(Surface surface, int width, int height, int density) {
+        if (surface == null || !surface.isValid() || ending) return;
+
+        previewSurface = surface;
+        previewWidth = Math.max(1, width);
+        previewHeight = Math.max(1, height);
+        densityDpi = Math.max(1, density);
+        createVirtualDisplayIfReady();
+    }
+
+    public void detachPreviewSurface() {
+        previewSurface = null;
+        if (virtualDisplay != null) {
+            virtualDisplay.setSurface(null);
+        }
+    }
+
+    private void createVirtualDisplayIfReady() {
+        if (projection == null || previewSurface == null
+                || !previewSurface.isValid() || ending) {
+            return;
+        }
+
+        try {
+            if (virtualDisplay == null) {
+                virtualDisplay = projection.createVirtualDisplay(
+                        "RMUL selected-app preview",
+                        previewWidth,
+                        previewHeight,
+                        densityDpi,
+                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                        previewSurface,
+                        null,
+                        mainHandler);
+            } else {
+                virtualDisplay.resize(previewWidth, previewHeight, densityDpi);
+                virtualDisplay.setSurface(previewSurface);
+            }
+        } catch (SecurityException | IllegalStateException exception) {
+            finishSession("Android ended the preview session.");
+        }
+    }
+
+    public void stopCaptureByUser() {
+        if (ending) return;
+        ending = true;
+        MediaProjection current = projection;
+        releaseVirtualDisplay();
+        projection = null;
+        if (current != null) {
+            try {
+                current.stop();
+            } catch (RuntimeException ignored) {
+                // The system may already have stopped the capture session.
+            }
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        notifyStopped("Preview stopped.");
+        stopSelf();
+    }
+
+    private void finishSession(String reason) {
+        if (ending) return;
+        ending = true;
+        releaseVirtualDisplay();
+        projection = null;
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        notifyStopped(reason);
+        stopSelf();
+    }
+
+    private void releaseVirtualDisplay() {
+        if (virtualDisplay != null) {
+            try {
+                virtualDisplay.release();
+            } catch (RuntimeException ignored) {
+                // Display may already have been released by Android.
+            }
+            virtualDisplay = null;
+        }
+        previewSurface = null;
+    }
+
+    private void notifyStopped(String reason) {
+        PreviewListener current = listener;
+        if (current != null) {
+            mainHandler.post(() -> current.onPreviewStopped(reason));
+        }
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID,
+                    "RMUL live preview",
+                    NotificationManager.IMPORTANCE_LOW);
+            channel.setDescription("Shows when RMUL is displaying an app-window preview.");
+            NotificationManager manager = getSystemService(NotificationManager.class);
+            if (manager != null) manager.createNotificationChannel(channel);
+        }
+    }
+
+    private Notification buildNotification() {
+        Intent openIntent = new Intent(this, MainActivity.class);
+        PendingIntent openPendingIntent = PendingIntent.getActivity(
+                this,
+                7402,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent stopIntent = new Intent(this, ScreenPreviewService.class)
+                .setAction(ACTION_STOP);
+        PendingIntent stopPendingIntent = PendingIntent.getService(
+                this,
+                7403,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder builder;
+        if (Build.VERSION.SDK_INT >= 26) {
+            builder = new Notification.Builder(this, CHANNEL_ID);
+        } else {
+            // Min SDK is 26; retained only for API completeness.
+            builder = new Notification.Builder(this);
+        }
+
+        return builder
+                .setSmallIcon(android.R.drawable.ic_menu_view)
+                .setContentTitle("RMUL live preview is active")
+                .setContentText("Android is sharing the app window you selected.")
+                .setContentIntent(openPendingIntent)
+                .setOngoing(true)
+                .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
+                .build();
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    @Override
+    public void onDestroy() {
+        if (!ending) {
+            ending = true;
+            releaseVirtualDisplay();
+            MediaProjection current = projection;
+            projection = null;
+            if (current != null) {
+                try {
+                    current.stop();
+                } catch (RuntimeException ignored) {
+                    // The system may already have stopped the session.
+                }
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE);
+        }
+        super.onDestroy();
+    }
+}
