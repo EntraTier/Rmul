@@ -30,6 +30,7 @@ import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -217,11 +218,16 @@ public final class MainActivity extends Activity {
         statusParams.topMargin = dp(8);
         previewCard.addView(previewStatus, statusParams);
 
+        FrameLayout previewFrame = new FrameLayout(this);
+        previewFrame.setBackgroundColor(Color.BLACK);
         previewSurface = new SurfaceView(this);
-        previewSurface.setBackgroundColor(Color.BLACK);
+        // Keep the SurfaceView itself transparent; its buffer is rendered by
+        // the VirtualDisplay and an opaque view background can cover the hole.
+        previewFrame.addView(previewSurface,
+                new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams surfaceParams = params(-1, dp(220));
         surfaceParams.topMargin = dp(10);
-        previewCard.addView(previewSurface, surfaceParams);
+        previewCard.addView(previewFrame, surfaceParams);
         previewSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
             @Override
             public void surfaceCreated(SurfaceHolder holder) {
