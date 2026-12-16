@@ -6,6 +6,10 @@ android {
     namespace = "com.entratier.rmul"
     compileSdk = 35
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.entratier.rmul"
         minSdk = 26
