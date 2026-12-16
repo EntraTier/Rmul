@@ -119,6 +119,22 @@ public final class MainActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        bindExistingPreviewService();
+    }
+
+    private void bindExistingPreviewService() {
+        if (bound) return;
+        Intent serviceIntent = new Intent(this, ScreenPreviewService.class);
+        try {
+            bound = bindService(serviceIntent, previewConnection, Context.BIND_AUTO_CREATE);
+        } catch (RuntimeException ignored) {
+            bound = false;
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (launcherApps != null && appList != null) {
