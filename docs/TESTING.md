@@ -1,5 +1,9 @@
 # RMUL physical-device testing
 
+## Installing the experimental dashboard
+
+The debug APK is labeled **RMUL Local Test** and has application ID `com.entratier.rmul.localtest`, so it can be installed alongside the normal RMUL package `com.entratier.rmul`. Do not uninstall the existing RMUL app to test this branch.
+
 ## Device under test
 
 Record the exact model, Android version/API, ABI list, installed RAM, available RAM, and free storage with the compatibility screen.
