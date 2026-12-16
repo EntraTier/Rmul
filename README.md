@@ -67,6 +67,7 @@ These tests verify the provisioning contract, not the OEM setup experience. The 
 | Phone that refuses third-party DPC/profile owners | Setup is hidden or the system rejects it; RMUL explains the reason and recommends the phone's built-in feature. |
 | RMUL already profile owner | No second provisioning attempt; this copy lists only its own profile's apps. |
 | Android 14 QPR2+ device | User-approved app-window preview can show the Roblox window if the OS and app allow capture. |
+| Android 8.0+ device with PiP enabled | RMUL can open its preview in a floating PiP Activity; app-window capture still requires API 34+. |
 
 No physical-device provisioning pass is claimed until these steps have been completed on the target phone.
 
