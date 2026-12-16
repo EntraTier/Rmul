@@ -47,15 +47,15 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish RMUL release:')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.3.0-alpha.2
+          RELEASE_TAG: v0.3.0-alpha.3
         run: |
           gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/debug/app-debug.apk \
             app/build/outputs/apk/debug/app-debug.apk.sha256 \
             --target "$GITHUB_SHA" \
-            --title "RMUL v0.3.0-alpha.1" \
+            --title "RMUL v0.3.0-alpha.3" \
             --prerelease \
-            --notes "Managed work-profile alpha: fixes selected-window preview sizing using Android captured-content resize callbacks, reconnects the dashboard to an existing foreground preview service after returning from another app, and keeps the user-approved capture session active with an ongoing notification. Also includes profile provisioning and launcher features. Compilation and emulator tests are reported separately; physical-device capture behavior remains unverified."
+            --notes "Managed work-profile alpha: reports Android selected-window visibility accurately, fixes preview service restart after a stopped session, and explains when Android hides the selected app window. The dashboard cannot show a selected app's live window while that app is fully covered by RMUL; simultaneous viewing requires a separate supported presentation mode. Build and emulator test results are reported separately; physical-device behavior remains unverified."
 
   instrumentation-tests:
     runs-on: ubuntu-latest
