@@ -14,8 +14,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.3.0-alpha.9" // PiP ownership on resume and service rebind
+        versionCode = 13
+        versionName = "0.3.0-alpha.10" // PiP permission and lifecycle diagnostics
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
