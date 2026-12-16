@@ -10,8 +10,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.3.0-alpha.4" // Capture surface sizing fix
+        versionCode = 8
+        versionName = "0.3.0-alpha.5" // SurfaceView background rendering fix
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
