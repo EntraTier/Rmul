@@ -47,10 +47,12 @@ public final class ScreenPreviewService extends Service {
     private PreviewListener listener;
     private boolean ending;
     private boolean capturedContentVisible;
+    private boolean pipPresentationActive;
 
     public interface PreviewListener {
         void onPreviewStopped(String reason);
         void onCapturedContentVisibilityChanged(boolean visible);
+        void onPipPresentationChanged(boolean active);
     }
 
     public final class LocalBinder extends Binder {
@@ -161,6 +163,19 @@ public final class ScreenPreviewService extends Service {
 
     public boolean isCapturedContentVisible() {
         return projection != null && !ending && capturedContentVisible;
+    }
+
+    public boolean isPipPresentationActive() {
+        return pipPresentationActive;
+    }
+
+    public void setPipPresentationActive(boolean active) {
+        if (pipPresentationActive == active) return;
+        pipPresentationActive = active;
+        PreviewListener current = listener;
+        if (current != null) {
+            mainHandler.post(() -> current.onPipPresentationChanged(active));
+        }
     }
 
     public void attachPreviewSurface(SurfaceHolder holder, int width, int height, int density) {
@@ -307,6 +322,7 @@ public final class ScreenPreviewService extends Service {
         surfaceBufferWidth = 0;
         surfaceBufferHeight = 0;
         capturedContentVisible = false;
+        pipPresentationActive = false;
         capturedWidth = 0;
         capturedHeight = 0;
     }
