@@ -55,7 +55,7 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "RMUL v0.3.0-alpha.6" \
             --prerelease \
-            --notes "Managed work-profile alpha: adds a Picture-in-Picture preview Activity that takes over the capture Surface, with Stop preview and Open RMUL PiP actions. The PiP entry path is covered by the build compile check. Adds automatic GitHub prerelease detection, APK download, Android installer handoff, and signing-certificate compatibility checks. Includes capture surface handoff protection and enables BuildConfig version metadata for update comparisons. PiP behavior and APK updates still require physical-device verification."
+            --notes "Managed work-profile alpha: adds a Picture-in-Picture preview Activity that takes over the capture Surface, with Stop preview and Open RMUL PiP actions. The PiP callback references its enclosing Activity explicitly; alpha includes floating preview and prerelease update detection. Adds automatic GitHub prerelease detection, APK download, Android installer handoff, and signing-certificate compatibility checks. Includes capture surface handoff protection and enables BuildConfig version metadata for update comparisons. PiP behavior and APK updates still require physical-device verification."
 
   instrumentation-tests:
     runs-on: ubuntu-latest
