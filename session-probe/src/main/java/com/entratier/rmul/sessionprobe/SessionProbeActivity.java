@@ -181,7 +181,7 @@ public final class SessionProbeActivity extends Activity {
 
         UserManager userManager = (UserManager) getSystemService(Context.USER_SERVICE);
         boolean managedProfile = userManager != null
-                && Build.VERSION.SDK_INT >= 24
+                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 && userManager.isManagedProfile();
         boolean systemUser = userManager != null
                 && Build.VERSION.SDK_INT >= 24
