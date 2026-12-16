@@ -10,6 +10,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Debug;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.UserManager;
@@ -168,7 +169,9 @@ public final class SessionProbeActivity extends Activity {
                         + "1. Install this same APK in your personal profile and work profile.\n"
                         + "2. Open the personal copy and increment its counter a few times. Copy its report.\n"
                         + "3. Open the work-profile copy and compare the instance ID and counter.\n"
-                        + "4. The IDs and counters should be independent. Reset affects only the profile running this copy.\n\n"
+                        + "4. The IDs and counters should be independent. Reset affects only the profile running this copy.\n"
+                        + "5. Close and reopen each copy to check that its counter persists.\n"
+                        + "6. Compare total/available RAM and process PSS in the copied reports. PSS is a changing snapshot, not a fixed VM memory requirement.\n\n"
                         + "This verifies Android profile-level app-data isolation only. It is not a full Android VM and does not run other apps inside this app.",
                 12, MUTED, false);
         LinearLayout.LayoutParams instructionsParams = params(-1, -2);
@@ -204,6 +207,17 @@ public final class SessionProbeActivity extends Activity {
         ActivityManager.MemoryInfo memoryInfo = new ActivityManager.MemoryInfo();
         if (activityManager != null) activityManager.getMemoryInfo(memoryInfo);
 
+        long processPssBytes = -1L;
+        long processPrivateDirtyBytes = -1L;
+        try {
+            Debug.MemoryInfo processMemoryInfo = new Debug.MemoryInfo();
+            Debug.getMemoryInfo(processMemoryInfo);
+            processPssBytes = processMemoryInfo.getTotalPss() * 1024L;
+            processPrivateDirtyBytes = processMemoryInfo.getTotalPrivateDirty() * 1024L;
+        } catch (RuntimeException ignored) {
+            // Memory accounting is best-effort and may be unavailable on some builds.
+        }
+
         StringBuilder report = new StringBuilder();
         report.append("RMUL SESSION PROBE\n");
         report.append("Profile: ").append(profileLabel).append('\n');
@@ -216,11 +230,16 @@ public final class SessionProbeActivity extends Activity {
         report.append("Device: ").append(Build.MANUFACTURER).append(' ')
                 .append(Build.MODEL).append('\n');
         report.append("ABIs: ").append(join(Build.SUPPORTED_ABIS)).append('\n');
-        report.append("Memory class: ")
+        report.append("Android-reported total RAM: ")
+                .append(formatMb(memoryInfo.totalMem)).append('\n');
+        report.append("Currently available system RAM: ")
+                .append(formatMb(memoryInfo.availMem)).append('\n');
+        report.append("App Java heap class (approximate per-app heap limit): ")
                 .append(activityManager == null ? "unknown" : activityManager.getMemoryClass() + " MB")
                 .append('\n');
-        report.append("Available RAM: ")
-                .append(formatMb(memoryInfo.availMem)).append('\n');
+        report.append("Probe process PSS: ").append(formatMb(processPssBytes)).append('\n');
+        report.append("Probe process private dirty memory: ")
+                .append(formatMb(processPrivateDirtyBytes)).append('\n');
         report.append("App data directory: ").append(getFilesDir().getAbsolutePath()).append('\n');
         report.append("Report time: ").append(new java.text.SimpleDateFormat(
                 "yyyy-MM-dd HH:mm:ss z", Locale.getDefault()).format(new java.util.Date()));
