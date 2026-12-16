@@ -47,12 +47,12 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish RMUL release:')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.2.0-alpha.1
+          RELEASE_TAG: v0.2.0-alpha.2
         run: |
           gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/debug/app-debug.apk \
             app/build/outputs/apk/debug/app-debug.apk.sha256 \
             --target "$GITHUB_SHA" \
-            --title "RMUL v0.2.0-alpha.1" \
+            --title "RMUL v0.2.0-alpha.2" \
             --prerelease \
-            --notes "RMUL 0.2.0 alpha introduces an Android 14+ consent-based app-window preview in the dashboard. The selected app still runs normally under Android; the embedded stream is view-only and is not app virtualization. Debug-signed preview build; real-device testing is required."
+            --notes "Compatibility hotfix: shows the installed Android/API version and explains why older Android devices do not receive an app-window sharing prompt. Embedded single-app preview requires Android 14 QPR2 or newer supported firmware. This is a debug-signed alpha build; real-device testing is required."
