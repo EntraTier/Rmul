@@ -778,7 +778,7 @@ public final class MainActivity extends Activity {
         int width = Math.max(1, frame.width());
         int height = Math.max(1, frame.height());
         int density = getResources().getDisplayMetrics().densityDpi;
-        previewService.attachPreviewSurface(surface, width, height, density);
+        previewService.attachPreviewSurface(previewSurface.getHolder(), width, height, density);
     }
 
     private void stopPreview() {
