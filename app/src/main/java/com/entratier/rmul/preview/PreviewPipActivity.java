@@ -187,6 +187,20 @@ public final class PreviewPipActivity extends Activity {
         }
     }
 
+    private void enterPipMode() {
+        if (Build.VERSION.SDK_INT < 26 || isInPictureInPictureMode()) return;
+        try {
+            PictureInPictureParams params = buildPictureInPictureParams();
+            setPictureInPictureParams(params);
+            if (!enterPictureInPictureMode(params)) {
+                showStatus("Android did not allow Picture-in-Picture for RMUL.");
+            }
+        } catch (RuntimeException exception) {
+            showStatus("Could not enter floating preview: "
+                    + exception.getClass().getSimpleName());
+        }
+    }
+
     private void showStatus(String message) {
         if (statusText != null) {
             statusText.setText(message);
