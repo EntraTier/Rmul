@@ -1,0 +1,39 @@
+# RMUL local profile-based Roblox instance manager
+
+RMUL manages Roblox installations that Android exposes through associated profiles on the same physical phone. Android remains responsible for profile isolation, app processes, and lifecycle decisions.
+
+## Product definition
+
+An **instance** means one Roblox installation associated with one accessible Android profile. It is not a separate virtual Android device.
+
+The first target is Personal + one Work profile. RMUL:
+1. Discovers the profiles exposed through Android's public `LauncherApps` API.
+2. Checks for the Roblox package `com.roblox.client` in each accessible profile.
+3. Displays a profile-specific Roblox instance card.
+4. Requests launch in the selected profile using `LauncherApps.startMainActivity`.
+
+A managed-profile copy sees only the current profile through `LauncherApps.getProfiles()`. The personal-profile copy may see the associated managed profile. RMUL does not enumerate arbitrary Android users.
+
+## Source ownership
+
+- `profile/ProfileManager.java`: runtime profile discovery and user-facing profile labels.
+- `profile/WorkProfileSetup.java`: read-only checks for supported managed-profile provisioning.
+- `instance/RobloxInstance.java`: one profile-associated Roblox installation.
+- `instance/RobloxInstanceManager.java`: Roblox package discovery.
+- `instance/RobloxLauncher.java`: revalidates visibility and asks Android to launch Roblox.
+- `MainActivity.java`: dashboard/controller only.
+- `diagnostics/DeviceCompatibilityActivity.java`: device/profile capability report.
+- `session-probe/`: QA-only app for checking app-private data separation.
+
+## Platform constraints
+
+- Runtime `UserHandle` objects are never persisted.
+- A package being detected is not proof that it can remain running in the background.
+- A successful launch API call means Android accepted a launch request; it does not prove the game finished starting.
+- A second installation requires a real Android profile and an installation of Roblox in that profile.
+- Work-profile creation remains subject to Android and manufacturer provisioning rules.
+- Simultaneous gameplay is unverified until tested on physical devices.
+
+## Out of scope
+
+No guest Android VM, cloud-phone environment, app cloning engine, live mirror/PiP preview, gameplay automation, credential handling, or bypass of app/platform integrity restrictions is part of the MVP.
