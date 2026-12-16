@@ -25,6 +25,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep this experimental dashboard installable beside the existing RMUL.
+            applicationIdSuffix = ".localtest"
+            versionNameSuffix = "-localtest"
+        }
         release {
             isMinifyEnabled = false
         }
