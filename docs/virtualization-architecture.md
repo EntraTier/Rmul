@@ -48,11 +48,11 @@ Evaluate these options against that device:
 2. App-container engine: closest no-root clone-session prototype, but high compatibility risk and not a full VM.
 3. Full VM: closest to a complete guest OS, but likely requires device-specific system support and substantial native engineering.
 
-## Proposed implementation phases
+## Current safe prototype direction\n\nA separate `session-probe` APK is being added to test Android's real managed-profile isolation with a harmless app. It stores a random per-profile ID and counter in its own private preferences. It is a validation app, not a VM. VirtualApp-style containers remain research-only until their hooks, app compatibility, licensing, and Android 14 behavior can be audited; RMUL will not add mechanisms intended to defeat app integrity or anti-cheat checks.\n\n## Proposed implementation phases
 
 1. **Capability probe (scaffolded):** RMUL now has a read-only diagnostic screen for Android version, ABI, RAM, storage, OpenGL renderer, managed-profile/PiP support, AVF feature flag, and whether this APK holds the restricted VM permission. It uses public APIs and does not request root or hidden permissions. Device-specific results still require running the APK on the target phone.
 2. **Engine evaluation:** compare candidate engines for license, active maintenance, supported Android versions, ABI coverage, native graphics, multi-process behavior, and app compatibility. Do not import an engine into the production app yet.
-3. **Minimal proof of concept:** launch a harmless test application in one isolated session, verify persistence, input, audio, graphics, storage separation, and lifecycle behavior.
+3. **Minimal proof of concept:** use the separate RMUL Session Probe APK in the personal and managed work profiles to verify independent data and persistence. Then measure launch, input, audio, graphics, and lifecycle behavior for ordinary apps.
 4. **Multi-session test:** measure memory and frame performance for two sessions before adding a session manager.
 5. **Roblox compatibility assessment:** only after the generic test app passes. Do not bypass Roblox security or integrity controls; unsupported behavior is a stop condition.
 6. **Product integration:** keep the existing profile launcher and preview as separate optional backends until the new backend is proven.
@@ -67,6 +67,6 @@ Evaluate these options against that device:
 - Unsupported devices receive a clear explanation rather than a crash or false success.
 - No release claim is made until real-device tests pass.
 
-## Current implementation status\n\n- Added `VirtualizationDiagnosticsActivity` as a separate screen launched from the RMUL dashboard.\n- Added a branch-specific GitHub Actions workflow that builds a debug APK artifact without publishing a release or modifying `main`.\n- The diagnostic reports capability signals only; it does not start a VM or prove Roblox compatibility.\n\n## Immediate next input required
+## Current implementation status\n\n- Added `VirtualizationDiagnosticsActivity` as a separate screen launched from the RMUL dashboard.\n- Added a branch-specific GitHub Actions workflow that builds a debug APK artifact without publishing a release or modifying `main`.\n- The diagnostic reports capability signals only; it does not start a VM or prove Roblox compatibility.\n\n## Current implementation status\n\n- The capability-check screen is merged into `main`.\n- The next branch adds a separate Session Probe APK for testing OS-managed profile isolation on physical hardware.\n- No full guest VM or in-process third-party app container has been implemented.\n\n## Immediate next input required
 
 The exact target phone model, Android version, RAM, and root status are required before choosing an implementation path.

@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "RMUL"
-include(":app")
+include(":app", ":session-probe")
