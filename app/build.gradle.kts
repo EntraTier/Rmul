@@ -10,8 +10,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.3.0-alpha.3" // Visibility reporting and retry lifecycle fix
+        versionCode = 7
+        versionName = "0.3.0-alpha.4" // Capture surface sizing fix
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
