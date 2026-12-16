@@ -176,7 +176,10 @@ public final class ScreenPreviewService extends Service {
         createVirtualDisplayIfReady();
     }
 
-    public void detachPreviewSurface() {
+    public void detachPreviewSurface(SurfaceHolder owner) {
+        // An older Activity can receive surfaceDestroyed after a new preview
+        // Activity has already attached. Never detach the newer owner's surface.
+        if (owner == null || previewSurfaceHolder != owner) return;
         previewSurface = null;
         previewSurfaceHolder = null;
         surfaceBufferWidth = 0;
@@ -184,6 +187,14 @@ public final class ScreenPreviewService extends Service {
         if (virtualDisplay != null) {
             virtualDisplay.setSurface(null);
         }
+    }
+
+    public int getCapturedWidth() {
+        return capturedWidth > 0 ? capturedWidth : previewWidth;
+    }
+
+    public int getCapturedHeight() {
+        return capturedHeight > 0 ? capturedHeight : previewHeight;
     }
 
     private void createVirtualDisplayIfReady() {
