@@ -55,6 +55,7 @@ public final class MainActivity extends Activity {
     private LinearLayout appList;
     private SurfaceView previewSurface;
     private TextView previewStatus;
+    private TextView previewCompatibility;
     private Button previewButton;
 
     private ScreenPreviewService previewService;
@@ -156,11 +157,18 @@ public final class MainActivity extends Activity {
         explanationParams.topMargin = dp(9);
         previewCard.addView(previewExplanation, explanationParams);
 
+        previewCompatibility = text(
+                "Checking Android capture support…",
+                12, MUTED, false);
+        LinearLayout.LayoutParams compatibilityParams = params(-1, -2);
+        compatibilityParams.topMargin = dp(12);
+        previewCard.addView(previewCompatibility, compatibilityParams);
+
         previewStatus = text(
-                "Preview stopped. Start a session to request Android's permission.",
+                "Preview stopped.",
                 12, MUTED, false);
         LinearLayout.LayoutParams statusParams = params(-1, -2);
-        statusParams.topMargin = dp(12);
+        statusParams.topMargin = dp(8);
         previewCard.addView(previewStatus, statusParams);
 
         previewSurface = new SurfaceView(this);
@@ -192,13 +200,16 @@ public final class MainActivity extends Activity {
         previewButtonParams.topMargin = dp(12);
         previewCard.addView(previewButton, previewButtonParams);
         previewButton.setOnClickListener(v -> {
-            if (captureRequested || (bound && previewService != null
+            if (Build.VERSION.SDK_INT < 34) {
+                showPreviewCompatibility();
+            } else if (captureRequested || (bound && previewService != null
                     && previewService.isProjectionActive())) {
                 stopPreview();
             } else {
                 requestPreviewPermissionsAndStart();
             }
         });
+        configurePreviewCompatibility();
 
         TextView privacy = text(
                 "Privacy: Android asks you to approve every capture. RMUL does not request microphone, accessibility, overlay, or storage access. You can stop sharing from RMUL or Android's screen-sharing indicator.",
@@ -301,6 +312,43 @@ public final class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+
+    private void configurePreviewCompatibility() {
+        String androidVersion = "Android " + Build.VERSION.RELEASE
+                + " (API " + Build.VERSION.SDK_INT + ")";
+        if (Build.VERSION.SDK_INT < 34) {
+            previewButton.setEnabled(false);
+            previewButton.setText("App-window preview unavailable");
+            previewCompatibility.setText(
+                    "DEVICE COMPATIBILITY: " + androidVersion
+                    + ". Selecting one app window requires Android 14 (API 34) or newer. "
+                    + "This phone only exposes legacy whole-screen capture to RMUL, "
+                    + "which would mirror the RMUL dashboard itself instead of isolating another app. "
+                    + "No screen-capture permission prompt will open on this version.");
+            previewStatus.setText(
+                    "Preview unavailable on this Android version. No permission was requested.");
+        } else {
+            previewButton.setEnabled(true);
+            previewButton.setText("Start live app-window preview");
+            previewCompatibility.setText(
+                    "DEVICE COMPATIBILITY: " + androidVersion
+                    + ". Android's system app-window sharing flow is available; device firmware "
+                    + "and app policy can still affect whether a window can be shared.");
+            previewStatus.setText(
+                    "Preview stopped. Start a session to request Android's screen-sharing consent.");
+        }
+    }
+
+    private void showPreviewCompatibility() {
+        previewStatus.setText(
+                "Not supported on Android " + Build.VERSION.RELEASE
+                + " (API " + Build.VERSION.SDK_INT + "). Android app-window sharing needs API 34+.");
+        Toast.makeText(
+                this,
+                "This Android version cannot select a single app window for RMUL.",
+                Toast.LENGTH_LONG).show();
     }
 
     private void requestPreviewPermissionsAndStart() {
