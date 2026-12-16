@@ -47,7 +47,7 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish RMUL release:')
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: v0.3.0-alpha.1
+          RELEASE_TAG: v0.3.0-alpha.2
         run: |
           gh release create "$RELEASE_TAG" \
             app/build/outputs/apk/debug/app-debug.apk \
@@ -55,7 +55,7 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "RMUL v0.3.0-alpha.1" \
             --prerelease \
-            --notes "Managed work-profile alpha: provisioning checks, typed ComponentName extra, GET_PROVISIONING_MODE activity, profile-owner callback, profile-scoped launcher, Roblox store shortcut, launcher icon, and provisioning contract tests. This debug APK is published after successful compilation; emulator instrumentation tests run independently and may still be in progress. Physical device/OEM profile provisioning remains unverified."
+            --notes "Managed work-profile alpha: fixes selected-window preview sizing using Android captured-content resize callbacks, reconnects the dashboard to an existing foreground preview service after returning from another app, and keeps the user-approved capture session active with an ongoing notification. Also includes profile provisioning and launcher features. Compilation and emulator tests are reported separately; physical-device capture behavior remains unverified."
 
   instrumentation-tests:
     runs-on: ubuntu-latest
