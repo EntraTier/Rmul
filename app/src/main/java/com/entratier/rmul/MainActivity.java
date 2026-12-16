@@ -2,6 +2,13 @@ package com.entratier.rmul;
 
 import android.Manifest;
 import android.app.Activity;
+import android.provider.Settings;
+import android.os.Environment;
+import android.content.pm.Signature;
+import android.content.pm.PackageInfo;
+import android.database.Cursor;
+import android.app.DownloadManager;
+import android.app.AlertDialog;
 import android.app.Instrumentation;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
@@ -41,8 +48,12 @@ import android.widget.Toast;
 import com.entratier.rmul.admin.ProvisioningIntents;
 import com.entratier.rmul.admin.RmulAdminReceiver;
 import com.entratier.rmul.preview.ScreenPreviewService;
+import com.entratier.rmul.update.GithubReleaseChecker;
+import com.entratier.rmul.preview.PreviewPipActivity;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.io.File;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +62,8 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_CAPTURE = 5101;
     private static final int REQUEST_NOTIFICATIONS = 5102;
     private static final int REQUEST_PROFILE_PROVISIONING = 5103;
+    private static final int REQUEST_INSTALL_SOURCE = 5104;
+    private static final String UPDATE_PREFS = "rmul_updates";
     private static final String ROBLOX_PACKAGE_NAME = "com.roblox.client";
 
     private static final int BG = Color.rgb(10, 15, 29);
@@ -68,6 +81,9 @@ public final class MainActivity extends Activity {
     private TextView previewStatus;
     private TextView previewCompatibility;
     private Button previewButton;
+    private Button pipButton;
+    private Button updateButton;
+    private TextView updateStatus;
     private TextView profileStatus;
     private Button profileButton;
     private Button robloxButton;
@@ -76,6 +92,11 @@ public final class MainActivity extends Activity {
     private ScreenPreviewService previewService;
     private boolean bound;
     private boolean captureRequested;
+    private boolean updateCheckInProgress;
+    private String availableUpdateTag;
+    private String availableUpdateUrl;
+    private String availableReleaseUrl;
+    private String downloadedUpdateFileName;
 
     private final ScreenPreviewService.PreviewListener previewListener = new ScreenPreviewService.PreviewListener() {
         @Override
@@ -131,6 +152,8 @@ public final class MainActivity extends Activity {
         buildDashboard();
         refreshProfileControls();
         loadLocalApps();
+        refreshDownloadedUpdateState();
+        checkForUpdates(false);
     }
 
     @Override
@@ -156,6 +179,7 @@ public final class MainActivity extends Activity {
             refreshProfileControls();
             loadLocalApps();
         }
+        refreshDownloadedUpdateState();
     }
 
     private void buildDashboard() {
@@ -191,6 +215,30 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams subtitleParams = params(-1, -2);
         subtitleParams.topMargin = dp(3);
         root.addView(subtitle, subtitleParams);
+
+        LinearLayout updateCard = card(root);
+        TextView updateHeading = text("APP UPDATES", 11, BLUE, true);
+        updateHeading.setLetterSpacing(0.08f);
+        updateCard.addView(updateHeading);
+        updateStatus = text(
+                "Checking GitHub for new test builds…",
+                12, MUTED, false);
+        LinearLayout.LayoutParams updateStatusParams = params(-1, -2);
+        updateStatusParams.topMargin = dp(8);
+        updateCard.addView(updateStatus, updateStatusParams);
+        updateButton = button("Check for updates");
+        LinearLayout.LayoutParams updateButtonParams = params(-1, dp(46));
+        updateButtonParams.topMargin = dp(10);
+        updateCard.addView(updateButton, updateButtonParams);
+        updateButton.setOnClickListener(v -> {
+            if (downloadedUpdateFileName != null) {
+                installDownloadedUpdate();
+            } else if (availableUpdateUrl != null) {
+                downloadLatestUpdate();
+            } else {
+                checkForUpdates(true);
+            }
+        });
 
         LinearLayout previewCard = card(root);
         TextView previewHeading = text("LIVE APP WINDOW", 11, BLUE, true);
@@ -242,7 +290,7 @@ public final class MainActivity extends Activity {
             @Override
             public void surfaceDestroyed(SurfaceHolder holder) {
                 if (bound && previewService != null) {
-                    previewService.detachPreviewSurface();
+                    previewService.detachPreviewSurface(holder);
                 }
             }
         });
@@ -261,6 +309,13 @@ public final class MainActivity extends Activity {
                 requestPreviewPermissionsAndStart();
             }
         });
+
+        pipButton = button("Open floating preview");
+        pipButton.setEnabled(false);
+        LinearLayout.LayoutParams pipButtonParams = params(-1, dp(46));
+        pipButtonParams.topMargin = dp(8);
+        previewCard.addView(pipButton, pipButtonParams);
+        pipButton.setOnClickListener(v -> openFloatingPreview());
         configurePreviewCompatibility();
 
         TextView privacy = text(
@@ -736,6 +791,16 @@ public final class MainActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
 
+        if (requestCode == REQUEST_INSTALL_SOURCE) {
+            if (Build.VERSION.SDK_INT >= 26
+                    && getPackageManager().canRequestPackageInstalls()) {
+                installDownloadedUpdate();
+            } else if (updateStatus != null) {
+                updateStatus.setText("Allow RMUL to install this downloaded update, then tap Install update again.");
+            }
+            return;
+        }
+
         if (requestCode == REQUEST_PROFILE_PROVISIONING) {
             if (resultCode == RESULT_OK) {
                 profileStatus.setText(
@@ -799,7 +864,266 @@ public final class MainActivity extends Activity {
 
     private void updatePreviewUi(boolean active, String message) {
         if (previewStatus != null) previewStatus.setText(message);
-        if (previewButton != null) previewButton.setText(active ? "Stop live preview" : "Start live preview");
+        if (previewButton != null) {
+            previewButton.setText(active ? "Stop live preview" : "Start live preview");
+        }
+        if (pipButton != null) {
+            pipButton.setEnabled(active);
+            pipButton.setText(active ? "Open floating preview" : "Start preview to enable floating view");
+        }
+    }
+
+    private void checkForUpdates(boolean manual) {
+        if (updateCheckInProgress) return;
+        updateCheckInProgress = true;
+        if (updateStatus != null) {
+            updateStatus.setText("Checking GitHub for the latest RMUL test build…");
+        }
+        if (updateButton != null) {
+            updateButton.setEnabled(false);
+            updateButton.setText("Checking…");
+        }
+
+        GithubReleaseChecker.checkLatest((release, error) -> {
+            updateCheckInProgress = false;
+            if (updateButton == null || updateStatus == null) return;
+            updateButton.setEnabled(true);
+            if (error != null) {
+                updateStatus.setText("Could not check GitHub: " + error
+                        + ". Check your internet connection and try again.");
+                updateButton.setText("Check again");
+                return;
+            }
+            if (release == null) {
+                availableUpdateTag = null;
+                availableUpdateUrl = null;
+                availableReleaseUrl = null;
+                updateStatus.setText("You're running the latest published RMUL test build ( "
+                        + BuildConfig.VERSION_NAME + " ).");
+                updateButton.setText("Check again");
+                return;
+            }
+
+            availableUpdateTag = release.tag;
+            availableUpdateUrl = release.apkUrl;
+            availableReleaseUrl = release.pageUrl;
+            updateStatus.setText("New test build available: " + release.tag
+                    + ". Download it when you're ready to test.");
+            updateButton.setText("Download " + release.tag);
+        });
+    }
+
+    private void downloadLatestUpdate() {
+        if (availableUpdateUrl == null || availableUpdateTag == null) return;
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (manager == null) {
+            updateStatus.setText("Android's download service is unavailable.");
+            return;
+        }
+
+        try {
+            String safeTag = availableUpdateTag.replaceAll("[^A-Za-z0-9._-]", "_");
+            String fileName = "rmul-" + safeTag + ".apk";
+            DownloadManager.Request request =
+                    new DownloadManager.Request(Uri.parse(availableUpdateUrl));
+            request.setTitle("RMUL update " + availableUpdateTag);
+            request.setDescription("Downloading the RMUL test APK from GitHub Releases.");
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setNotificationVisibility(
+                    DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalFilesDir(
+                    this, Environment.DIRECTORY_DOWNLOADS, fileName);
+
+            long downloadId = manager.enqueue(request);
+            getSharedPreferences(UPDATE_PREFS, MODE_PRIVATE).edit()
+                    .putLong("download_id", downloadId)
+                    .putString("download_tag", availableUpdateTag)
+                    .putString("download_file", fileName)
+                    .apply();
+            downloadedUpdateFileName = null;
+            updateButton.setEnabled(false);
+            updateButton.setText("Downloading…");
+            updateStatus.setText("Downloading " + availableUpdateTag
+                    + ". Android will show a notification when the download finishes.");
+        } catch (RuntimeException exception) {
+            updateStatus.setText("Could not start the update download: "
+                    + exception.getClass().getSimpleName());
+            updateButton.setEnabled(true);
+            updateButton.setText("Retry download");
+        }
+    }
+
+    private void refreshDownloadedUpdateState() {
+        if (updateStatus == null || updateButton == null) return;
+        android.content.SharedPreferences preferences =
+                getSharedPreferences(UPDATE_PREFS, MODE_PRIVATE);
+        long downloadId = preferences.getLong("download_id", -1L);
+        String tag = preferences.getString("download_tag", null);
+        String fileName = preferences.getString("download_file", null);
+        if (downloadId < 0 || tag == null || fileName == null) return;
+
+        if (tag.equals("v" + BuildConfig.VERSION_NAME)
+                || tag.equals(BuildConfig.VERSION_NAME)) {
+            preferences.edit().clear().apply();
+            downloadedUpdateFileName = null;
+            return;
+        }
+
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        if (manager == null) return;
+        DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
+        try (Cursor cursor = manager.query(query)) {
+            if (cursor == null || !cursor.moveToFirst()) return;
+            int statusColumn = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
+            if (statusColumn < 0) return;
+            int status = cursor.getInt(statusColumn);
+
+            if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                File directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                File apk = directory == null ? null : new File(directory, fileName);
+                if (apk == null || !apk.isFile()) {
+                    updateStatus.setText("The downloaded APK could not be found. Download it again.");
+                    updateButton.setEnabled(true);
+                    updateButton.setText("Check for updates");
+                    return;
+                }
+                downloadedUpdateFileName = fileName;
+                updateStatus.setText("Download complete: " + tag
+                        + ". Tap Install update to open Android's installer.");
+                updateButton.setEnabled(true);
+                updateButton.setText("Install update");
+            } else if (status == DownloadManager.STATUS_FAILED) {
+                updateStatus.setText("The update download failed. Tap Check again to retry.");
+                updateButton.setEnabled(true);
+                updateButton.setText("Check again");
+                preferences.edit().clear().apply();
+            } else {
+                updateStatus.setText("Downloading " + tag + "…");
+                updateButton.setEnabled(false);
+                updateButton.setText("Downloading…");
+            }
+        } catch (RuntimeException exception) {
+            updateStatus.setText("Could not read the update download status.");
+        }
+    }
+
+    private void installDownloadedUpdate() {
+        if (downloadedUpdateFileName == null) {
+            refreshDownloadedUpdateState();
+            if (downloadedUpdateFileName == null) return;
+        }
+
+        File directory = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+        File apk = directory == null ? null : new File(directory, downloadedUpdateFileName);
+        if (apk == null || !apk.isFile()) {
+            updateStatus.setText("The update APK is missing. Check for updates and download it again.");
+            downloadedUpdateFileName = null;
+            return;
+        }
+
+        if (!hasSameSigningCertificate(apk)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Update signing key changed")
+                    .setMessage("Android only allows an in-place app update when the APK is signed " +
+                            "with the same signing certificate as the installed RMUL. This test APK " +
+                            "has a different certificate, so Android will reject it as an update. " +
+                            "Do not uninstall RMUL unless you are prepared to set it up again. " +
+                            "The release page is available for inspection.")
+                    .setPositiveButton("View GitHub release", (dialog, which) -> openAvailableReleasePage())
+                    .setNegativeButton("Close", null)
+                    .show();
+            return;
+        }
+
+        if (Build.VERSION.SDK_INT >= 26
+                && !getPackageManager().canRequestPackageInstalls()) {
+            updateStatus.setText("Allow RMUL to install updates from this source in Android Settings.");
+            try {
+                Intent settings = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName()));
+                startActivityForResult(settings, REQUEST_INSTALL_SOURCE);
+            } catch (RuntimeException exception) {
+                updateStatus.setText("Could not open Android's install-permission settings.");
+            }
+            return;
+        }
+
+        DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        android.content.SharedPreferences preferences =
+                getSharedPreferences(UPDATE_PREFS, MODE_PRIVATE);
+        long downloadId = preferences.getLong("download_id", -1L);
+        Uri apkUri = manager == null ? null : manager.getUriForDownloadedFile(downloadId);
+        if (apkUri == null) {
+            updateStatus.setText("Android could not locate the downloaded APK. Download it again.");
+            return;
+        }
+
+        Intent install = new Intent(Intent.ACTION_VIEW);
+        install.setDataAndType(apkUri, "application/vnd.android.package-archive");
+        install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(install);
+        } catch (RuntimeException exception) {
+            updateStatus.setText("Android could not open the package installer: "
+                    + exception.getClass().getSimpleName());
+        }
+    }
+
+    private boolean hasSameSigningCertificate(File apkFile) {
+        try {
+            PackageManager manager = getPackageManager();
+            if (Build.VERSION.SDK_INT >= 28) {
+                PackageInfo installed = manager.getPackageInfo(
+                        getPackageName(), PackageManager.GET_SIGNING_CERTIFICATES);
+                PackageInfo archive = manager.getPackageArchiveInfo(
+                        apkFile.getAbsolutePath(), PackageManager.GET_SIGNING_CERTIFICATES);
+                if (installed == null || archive == null
+                        || installed.signingInfo == null || archive.signingInfo == null
+                        || !getPackageName().equals(archive.packageName)) {
+                    return false;
+                }
+                Signature[] installedSigners =
+                        installed.signingInfo.getApkContentsSigners();
+                Signature[] archiveSigners =
+                        archive.signingInfo.getApkContentsSigners();
+                return Arrays.equals(installedSigners, archiveSigners);
+            }
+
+            PackageInfo installed = manager.getPackageInfo(
+                    getPackageName(), PackageManager.GET_SIGNATURES);
+            PackageInfo archive = manager.getPackageArchiveInfo(
+                    apkFile.getAbsolutePath(), PackageManager.GET_SIGNATURES);
+            return archive != null && getPackageName().equals(archive.packageName)
+                    && Arrays.equals(installed.signatures, archive.signatures);
+        } catch (Exception exception) {
+            return false;
+        }
+    }
+
+    private void openAvailableReleasePage() {
+        String page = availableReleaseUrl;
+        if (page == null) {
+            page = "https://github.com/EntraTier/Rmul/releases";
+        }
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(page)));
+        } catch (RuntimeException ignored) {
+            updateStatus.setText("Could not open the GitHub release page.");
+        }
+    }
+
+    private void openFloatingPreview() {
+        if (!bound || previewService == null || !previewService.isProjectionActive()) {
+            updatePreviewUi(false, "Start the live preview before opening its floating window.");
+            return;
+        }
+        try {
+            startActivity(new Intent(this, PreviewPipActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        } catch (RuntimeException exception) {
+            updatePreviewUi(true, "Android could not open the floating preview window.");
+        }
     }
 
     @Override
