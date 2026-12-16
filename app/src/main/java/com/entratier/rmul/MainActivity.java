@@ -464,13 +464,6 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        if (Build.VERSION.SDK_INT >= 24 && dpm.isDeviceManaged()) {
-            profileStatus.setText(
-                    "Android reports that this device is already managed. RMUL will not try to "
-                            + "create another profile. Use the existing administrator's profile tools.");
-            return;
-        }
-
         if (!dpm.isProvisioningAllowed(DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE)) {
             profileStatus.setText(
                     "Android or this phone's manufacturer currently blocks third-party work-profile "
