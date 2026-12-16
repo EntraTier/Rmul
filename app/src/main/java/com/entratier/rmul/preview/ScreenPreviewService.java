@@ -38,6 +38,8 @@ public final class ScreenPreviewService extends Service {
     private int previewWidth;
     private int previewHeight;
     private int densityDpi;
+    private int capturedWidth;
+    private int capturedHeight;
     private PreviewListener listener;
     private boolean ending;
 
@@ -112,6 +114,20 @@ public final class ScreenPreviewService extends Service {
                 public void onStop() {
                     finishSession("Screen sharing was stopped by Android or the user.");
                 }
+
+                @Override
+                public void onCapturedContentResize(int width, int height) {
+                    if (width <= 0 || height <= 0 || ending) return;
+                    capturedWidth = width;
+                    capturedHeight = height;
+                    resizeVirtualDisplayForCapturedWindow();
+                }
+
+                @Override
+                public void onCapturedContentVisibilityChanged(boolean isVisible) {
+                    // Keep the capture session alive while the user switches between RMUL
+                    // and the selected app. The selected window may temporarily be hidden.
+                }
             }, mainHandler);
 
             createVirtualDisplayIfReady();
@@ -165,11 +181,29 @@ public final class ScreenPreviewService extends Service {
                         null,
                         mainHandler);
             } else {
-                virtualDisplay.resize(previewWidth, previewHeight, densityDpi);
+                int width = capturedWidth > 0 ? capturedWidth : previewWidth;
+                int height = capturedHeight > 0 ? capturedHeight : previewHeight;
+                virtualDisplay.resize(width, height, densityDpi);
                 virtualDisplay.setSurface(previewSurface);
             }
         } catch (SecurityException | IllegalStateException exception) {
             finishSession("Android ended the preview session.");
+        }
+    }
+
+    private void resizeVirtualDisplayForCapturedWindow() {
+        if (virtualDisplay == null || capturedWidth <= 0 || capturedHeight <= 0 || ending) {
+            return;
+        }
+        try {
+            // Android reports the selected app-window's real dimensions. Using the
+            // preview card's small dimensions here can crop or distort the captured image.
+            virtualDisplay.resize(capturedWidth, capturedHeight, densityDpi);
+            if (previewSurface != null && previewSurface.isValid()) {
+                virtualDisplay.setSurface(previewSurface);
+            }
+        } catch (SecurityException | IllegalStateException exception) {
+            finishSession("Android could not resize the selected app-window preview.");
         }
     }
 
@@ -211,6 +245,8 @@ public final class ScreenPreviewService extends Service {
             virtualDisplay = null;
         }
         previewSurface = null;
+        capturedWidth = 0;
+        capturedHeight = 0;
     }
 
     private void notifyStopped(String reason) {
@@ -259,7 +295,7 @@ public final class ScreenPreviewService extends Service {
         return builder
                 .setSmallIcon(android.R.drawable.ic_menu_view)
                 .setContentTitle("RMUL live preview is active")
-                .setContentText("Android is sharing the app window you selected.")
+                .setContentText("Preview stays active while you switch apps. Return to RMUL to view it.")
                 .setContentIntent(openPendingIntent)
                 .setOngoing(true)
                 .addAction(android.R.drawable.ic_media_pause, "Stop", stopPendingIntent)
