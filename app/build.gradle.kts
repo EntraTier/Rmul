@@ -14,8 +14,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.3.0-alpha.7" // PiP preview, update detection, and surface reattach
+        versionCode = 11
+        versionName = "0.3.0-alpha.8" // PiP surface ownership and reattach fix
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
