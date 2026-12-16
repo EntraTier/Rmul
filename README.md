@@ -41,7 +41,7 @@ A work profile is a separate Android user space. It does not run two Roblox clie
 
 On Android 14 QPR2 or newer supported firmware, launch Roblox from the work-profile RMUL copy, return to that same RMUL copy, and start **Live app-window preview**. In Android's system sharing chooser, select the Roblox window. RMUL displays its live picture in the dashboard.
 
-The preview is read-only: touches in RMUL are not forwarded into Roblox. The user must approve each screen-capture session. Some firmware or apps may prevent sharing. On Android versions below API 34, RMUL disables app-window preview because legacy MediaProjection captures the whole display rather than selecting an individual app window.
+The preview is read-only: touches in RMUL are not forwarded into Roblox. The user must approve each screen-capture session. RMUL runs capture in a foreground service with an ongoing notification, so the approved session can continue while the user switches to Roblox; returning to RMUL reattaches the dashboard to the running service. The preview uses Android's captured-window resize callback to match the selected app's actual dimensions. Some firmware or apps may prevent sharing, and Android can still stop the service or captured app. On Android versions below API 34, RMUL disables app-window preview because legacy MediaProjection captures the whole display rather than selecting an individual app window.
 
 The OPPO A5s commonly shipped with Android 8.1 / ColorOS 5.2 (API 27), which does not support Android's app-window sharing flow. It may also block third-party work-profile provisioning. RMUL will show the actual Android version/API and the specific compatibility check that failed; device firmware can differ.
 
