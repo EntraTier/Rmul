@@ -45,6 +45,10 @@ When capture is active, choose **Open floating preview** to move the preview sur
 
 The preview is read-only. Touches on the floating picture are not forwarded into Roblox; PiP actions only control the RMUL preview. The user must approve each screen-capture session. RMUL reports selected-window visibility separately from capture-session state, and a stopped capture service can accept a fresh session. On Android versions below API 34, RMUL disables app-window preview because legacy MediaProjection captures the whole display rather than selecting an individual app window.
 
+## Background gameplay limitation
+
+RMUL can keep its own capture service and PiP preview active while the user switches apps, subject to Android's screen-sharing and background restrictions. This does not keep Roblox's game engine running after Roblox itself is fully backgrounded. Android multi-window can keep Roblox visible in split-screen, and Android 10+ supports multi-resume for visible windows, but Roblox may still pause gameplay and the device manufacturer can impose additional limits. RMUL cannot override another app's lifecycle or guarantee that an online game continues while hidden.
+
 ## Test-build updates
 
 RMUL checks the public GitHub Releases API when the dashboard opens and includes prereleases in the check, so new alpha test builds are detected without changing app settings. The **APP UPDATES** card lets the user check again, download the APK, and open Android's package installer. Android requires the user to approve installation; RMUL does not install updates silently. Android may also require the user to allow RMUL to install packages from this source.
