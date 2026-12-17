@@ -22,6 +22,7 @@ A managed-profile copy sees only the current profile through `LauncherApps.getPr
 - `instance/RobloxInstanceManager.java`: Roblox package discovery.
 - `instance/RobloxLauncher.java`: revalidates visibility and asks Android to launch Roblox.
 - `friends/FriendReconnectManager.java`: validates and stores a public friend user ID in profile-local app preferences; builds the official Roblox profile URL.
+- `power/RobloxWakeLockController.java`: owns an opt-in, 60-minute maximum Android partial CPU wake lock and profile-local setting.
 - `MainActivity.java`: dashboard/controller only.
 - `diagnostics/DeviceCompatibilityActivity.java`: device/profile capability report.
 - `session-probe/`: QA-only app for checking app-private data separation.
