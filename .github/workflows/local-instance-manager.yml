@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -50,3 +50,24 @@ jobs:
             session-probe/build/outputs/apk/debug/session-probe-debug.apk.sha256
           if-no-files-found: error
           retention-days: 14
+
+      - name: Prepare standalone release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/local-roblox-instance-manager'
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk RMUL-Local-Test-v0.4.0-alpha.2.apk
+          sha256sum RMUL-Local-Test-v0.4.0-alpha.2.apk > RMUL-Local-Test-v0.4.0-alpha.2.apk.sha256
+
+      - name: Publish RMUL Local Test prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/local-roblox-instance-manager'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: rmul-local-test-v0.4.0-alpha.2
+        run: |
+          gh release create "$RELEASE_TAG" \
+            RMUL-Local-Test-v0.4.0-alpha.2.apk \
+            RMUL-Local-Test-v0.4.0-alpha.2.apk.sha256 \
+            --target "$GITHUB_SHA" \
+            --title "RMUL Local Test v0.4.0-alpha.2" \
+            --prerelease \
+            --latest=false \
+            --notes "Experimental local-profile Roblox instance manager with profile-local friend reconnect. Save a public Roblox user ID in the current Android profile, open the friend's official profile, and use Roblox's own Join Experience option when available. No credentials or cookies are stored, and joining/disconnect detection is not automated. Debug APK uses application ID com.entratier.rmul.localtest and can install beside com.entratier.rmul. Keep the normal RMUL installation. The build is experimental; two detected installations do not prove simultaneous gameplay or successful friend joining."
