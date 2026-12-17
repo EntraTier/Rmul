@@ -21,9 +21,19 @@ A managed-profile copy sees only the current profile through `LauncherApps.getPr
 - `instance/RobloxInstance.java`: one profile-associated Roblox installation.
 - `instance/RobloxInstanceManager.java`: Roblox package discovery.
 - `instance/RobloxLauncher.java`: revalidates visibility and asks Android to launch Roblox.
+- `friends/FriendReconnectManager.java`: validates and stores a public friend user ID in profile-local app preferences; builds the official Roblox profile URL.
 - `MainActivity.java`: dashboard/controller only.
 - `diagnostics/DeviceCompatibilityActivity.java`: device/profile capability report.
 - `session-probe/`: QA-only app for checking app-private data separation.
+
+## Friend reconnect
+
+- A saved friend target belongs to the Android profile that hosts that RMUL installation because Android app-private preferences are profile-isolated.
+- RMUL opens the official Roblox user profile with an `ACTION_VIEW` HTTPS link. Android may route it to Roblox or a browser depending on app-link handling.
+- The user completes the join through Roblox's own **Join Experience** control. Availability depends on the friend's online state, the friend's join/privacy settings, and experience access permissions.
+- Reconnect is a user-triggered retry. RMUL does not monitor Roblox gameplay or disconnect state and does not claim that opening a profile means a server join succeeded.
+- Only a numeric public user ID is stored. Passwords, cookies, and session tokens are never requested or stored.
+- Roblox's older `userId` deep-link format is deprecated, so RMUL does not depend on that legacy direct-launch path.
 
 ## Platform constraints
 
