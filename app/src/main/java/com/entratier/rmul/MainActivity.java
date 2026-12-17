@@ -1,8 +1,10 @@
 package com.entratier.rmul;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.graphics.Color;
@@ -14,7 +16,9 @@ import android.os.UserHandle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.ImageView;
+import android.text.InputType;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -22,6 +26,7 @@ import android.widget.Toast;
 
 import com.entratier.rmul.admin.ProvisioningIntents;
 import com.entratier.rmul.diagnostics.DeviceCompatibilityActivity;
+import com.entratier.rmul.friends.FriendReconnectManager;
 import com.entratier.rmul.instance.RobloxInstance;
 import com.entratier.rmul.instance.RobloxInstanceManager;
 import com.entratier.rmul.instance.RobloxLauncher;
@@ -45,6 +50,7 @@ public final class MainActivity extends Activity {
     private ProfileManager profileManager;
     private RobloxInstanceManager instanceManager;
     private RobloxLauncher robloxLauncher;
+    private FriendReconnectManager friendReconnectManager;
 
     private LinearLayout instanceList;
     private TextView summary;
@@ -60,6 +66,7 @@ public final class MainActivity extends Activity {
                 (android.os.UserManager) getSystemService(Context.USER_SERVICE));
         instanceManager = new RobloxInstanceManager(launcherApps, profileManager);
         robloxLauncher = new RobloxLauncher(launcherApps);
+        friendReconnectManager = new FriendReconnectManager(this);
         buildDashboard();
         refreshDashboard();
     }
@@ -129,6 +136,8 @@ public final class MainActivity extends Activity {
         refreshParams.topMargin = dp(12);
         instancesCard.addView(refresh, refreshParams);
         refresh.setOnClickListener(v -> refreshDashboard());
+
+        addFriendReconnectCard(root);
 
         LinearLayout addCard = card(root);
         TextView addHeading = text("ADD AN INSTANCE", 11, BLUE, true);
@@ -252,6 +261,118 @@ public final class MainActivity extends Activity {
             installParams.topMargin = dp(10);
             panel.addView(install, installParams);
             install.setOnClickListener(v -> openStoreForProfile(instance.getUserHandle()));
+        }
+    }
+
+
+    /**
+     * Friend links are opened by the Android profile that hosts this RMUL copy.
+     * A separate RMUL installation in another profile has its own private saved target.
+     */
+    private void addFriendReconnectCard(LinearLayout root) {
+        LinearLayout friendCard = card(root);
+        TextView heading = text("FRIEND RECONNECT", 11, BLUE, true);
+        heading.setLetterSpacing(0.08f);
+        friendCard.addView(heading);
+
+        TextView description = text(
+                "Save a friend's numeric Roblox user ID or official profile URL. Reconnect opens that profile in this Android profile so Roblox can offer Join Experience when available.",
+                12, MUTED, false);
+        LinearLayout.LayoutParams descriptionParams = params(-1, -2);
+        descriptionParams.topMargin = dp(8);
+        friendCard.addView(description, descriptionParams);
+
+        EditText friendInput = new EditText(this);
+        friendInput.setSingleLine(true);
+        friendInput.setTextSize(14);
+        friendInput.setTextColor(WHITE);
+        friendInput.setHintTextColor(MUTED);
+        friendInput.setHint("Roblox user ID or profile URL");
+        friendInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        friendInput.setPadding(dp(10), dp(10), dp(10), dp(10));
+        friendInput.setBackground(roundRect(TILE, 10));
+        String savedFriendId = friendReconnectManager.getSavedFriendUserId();
+        if (savedFriendId != null) friendInput.setText(savedFriendId);
+        LinearLayout.LayoutParams inputParams = params(-1, dp(52));
+        inputParams.topMargin = dp(10);
+        friendCard.addView(friendInput, inputParams);
+
+        TextView savedStatus = text(
+                savedFriendId == null
+                        ? "No friend saved in this Android profile."
+                        : "Saved friend user ID: " + savedFriendId,
+                11, MUTED, false);
+        LinearLayout.LayoutParams statusParams = params(-1, -2);
+        statusParams.topMargin = dp(7);
+        friendCard.addView(savedStatus, statusParams);
+
+        Button saveFriend = button("Save friend");
+        LinearLayout.LayoutParams saveParams = params(-1, dp(42));
+        saveParams.topMargin = dp(9);
+        friendCard.addView(saveFriend, saveParams);
+        saveFriend.setOnClickListener(v -> {
+            try {
+                String normalized = friendReconnectManager.saveFriendUserId(
+                        friendInput.getText().toString());
+                friendInput.setText(normalized);
+                savedStatus.setText("Saved friend user ID: " + normalized);
+                Toast.makeText(this, "Friend saved locally for this Android profile.",
+                        Toast.LENGTH_LONG).show();
+            } catch (IllegalArgumentException exception) {
+                Toast.makeText(this, exception.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        });
+
+        Button reconnect = button("Reconnect / open friend profile");
+        LinearLayout.LayoutParams reconnectParams = params(-1, dp(44));
+        reconnectParams.topMargin = dp(7);
+        friendCard.addView(reconnect, reconnectParams);
+        reconnect.setEnabled(savedFriendId != null);
+        reconnect.setOnClickListener(v -> openSavedFriendProfile());
+
+        Button clearFriend = button("Clear saved friend");
+        LinearLayout.LayoutParams clearParams = params(-1, dp(40));
+        clearParams.topMargin = dp(5);
+        friendCard.addView(clearFriend, clearParams);
+        clearFriend.setOnClickListener(v -> {
+            friendReconnectManager.clearSavedFriend();
+            friendInput.setText("");
+            savedStatus.setText("No friend saved in this Android profile.");
+            reconnect.setEnabled(false);
+            Toast.makeText(this, "Saved friend cleared.", Toast.LENGTH_SHORT).show();
+        });
+
+        TextView note = text(
+                "Profile-specific: this saved friend belongs only to the Android profile running this RMUL copy. Open RMUL inside another profile to save a different friend for that account. Roblox controls whether Join Experience is available; RMUL cannot force access, confirm a completed join, or detect a disconnect automatically.",
+                11, MUTED, false);
+        LinearLayout.LayoutParams noteParams = params(-1, -2);
+        noteParams.topMargin = dp(9);
+        friendCard.addView(note, noteParams);
+    }
+
+    private void openSavedFriendProfile() {
+        String userId = friendReconnectManager.getSavedFriendUserId();
+        if (userId == null || userId.isEmpty()) {
+            Toast.makeText(this, "Save a friend first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try {
+            Intent profileIntent = new Intent(
+                    Intent.ACTION_VIEW,
+                    Uri.parse(FriendReconnectManager.profileUrl(userId)));
+            startActivity(profileIntent);
+            Toast.makeText(this,
+                    "Friend profile opened. Use Roblox's Join Experience option when it is available.",
+                    Toast.LENGTH_LONG).show();
+        } catch (ActivityNotFoundException exception) {
+            Toast.makeText(this,
+                    "No app is available to open the Roblox profile link.",
+                    Toast.LENGTH_LONG).show();
+        } catch (RuntimeException exception) {
+            Toast.makeText(this,
+                    "Android could not open the friend profile link.",
+                    Toast.LENGTH_LONG).show();
         }
     }
 
