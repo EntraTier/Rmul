@@ -16,6 +16,7 @@ import android.os.UserHandle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.text.InputType;
@@ -32,6 +33,7 @@ import com.entratier.rmul.instance.RobloxInstanceManager;
 import com.entratier.rmul.instance.RobloxLauncher;
 import com.entratier.rmul.profile.ProfileManager;
 import com.entratier.rmul.profile.WorkProfileSetup;
+import com.entratier.rmul.power.RobloxWakeLockController;
 
 import java.util.List;
 
@@ -51,6 +53,7 @@ public final class MainActivity extends Activity {
     private RobloxInstanceManager instanceManager;
     private RobloxLauncher robloxLauncher;
     private FriendReconnectManager friendReconnectManager;
+    private RobloxWakeLockController wakeLockController;
 
     private LinearLayout instanceList;
     private TextView summary;
@@ -67,6 +70,7 @@ public final class MainActivity extends Activity {
         instanceManager = new RobloxInstanceManager(launcherApps, profileManager);
         robloxLauncher = new RobloxLauncher(launcherApps);
         friendReconnectManager = new FriendReconnectManager(this);
+        wakeLockController = new RobloxWakeLockController(this);
         buildDashboard();
         refreshDashboard();
     }
@@ -74,6 +78,8 @@ public final class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Returning to RMUL ends the launch-scoped CPU wake lock.
+        if (wakeLockController != null) wakeLockController.release();
         refreshDashboard();
     }
 
@@ -137,6 +143,7 @@ public final class MainActivity extends Activity {
         instancesCard.addView(refresh, refreshParams);
         refresh.setOnClickListener(v -> refreshDashboard());
 
+        addAutoWakeLockCard(root);
         addFriendReconnectCard(root);
 
         LinearLayout addCard = card(root);
@@ -253,7 +260,14 @@ public final class MainActivity extends Activity {
             panel.addView(open, openParams);
             open.setOnClickListener(v -> {
                 RobloxLauncher.LaunchResult launch = robloxLauncher.launch(instance);
-                Toast.makeText(this, launch.getMessage(), Toast.LENGTH_LONG).show();
+                String message = launch.getMessage();
+                if (launch.isSuccess() && wakeLockController.isEnabled()) {
+                    boolean held = wakeLockController.acquireForRobloxLaunch();
+                    message += held
+                            ? " CPU wake lock active for up to 60 minutes."
+                            : " RMUL could not acquire the CPU wake lock on this device.";
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             });
         } else if (instance.getStatus() == RobloxInstance.Status.NOT_INSTALLED) {
             Button install = button("Open app store in this profile");
@@ -264,6 +278,66 @@ public final class MainActivity extends Activity {
         }
     }
 
+
+
+    /**
+     * Opt-in, profile-local CPU wake lock. It is acquired only after a Roblox
+     * launch request is accepted and is released when RMUL resumes or the user
+     * disables the feature. A one-hour timeout is enforced by the controller.
+     */
+    private void addAutoWakeLockCard(LinearLayout root) {
+        LinearLayout wakeCard = card(root);
+        TextView heading = text("AUTO WAKE LOCK", 11, BLUE, true);
+        heading.setLetterSpacing(0.08f);
+        wakeCard.addView(heading);
+
+        TextView description = text(
+                "Optionally keep the CPU awake after you open Roblox, including when the display turns off. RMUL releases the lock when you return to this dashboard. A 60-minute timeout is the safety limit.",
+                12, MUTED, false);
+        LinearLayout.LayoutParams descriptionParams = params(-1, -2);
+        descriptionParams.topMargin = dp(8);
+        wakeCard.addView(description, descriptionParams);
+
+        CheckBox toggle = new CheckBox(this);
+        toggle.setText("Enable Auto Wake Lock");
+        toggle.setTextColor(WHITE);
+        toggle.setTextSize(14);
+        toggle.setButtonTintList(
+                android.content.res.ColorStateList.valueOf(Color.rgb(128, 169, 255)));
+        toggle.setChecked(wakeLockController.isEnabled());
+        LinearLayout.LayoutParams toggleParams = params(-1, -2);
+        toggleParams.topMargin = dp(7);
+        wakeCard.addView(toggle, toggleParams);
+
+        TextView status = text(
+                wakeLockController.isEnabled()
+                        ? "Enabled • activates after the next successful Roblox launch."
+                        : "Disabled • Roblox launches normally without a wake lock.",
+                11, MUTED, false);
+        LinearLayout.LayoutParams statusParams = params(-1, -2);
+        statusParams.topMargin = dp(2);
+        wakeCard.addView(status, statusParams);
+
+        toggle.setOnCheckedChangeListener((buttonView, checked) -> {
+            wakeLockController.setEnabled(checked);
+            status.setText(checked
+                    ? "Enabled • activates after the next successful Roblox launch."
+                    : "Disabled • any active RMUL wake lock has been released.");
+        });
+
+        TextView warning = text(
+                "Battery note: a partial wake lock prevents CPU sleep and can use more battery. It does not keep the screen on, prevent Android from pausing Roblox, or guarantee background gameplay. Turn it off when you do not need it.",
+                11, MUTED, false);
+        LinearLayout.LayoutParams warningParams = params(-1, -2);
+        warningParams.topMargin = dp(8);
+        wakeCard.addView(warning, warningParams);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (wakeLockController != null) wakeLockController.release();
+        super.onDestroy();
+    }
 
     /**
      * Friend links are opened by the Android profile that hosts this RMUL copy.
