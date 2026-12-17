@@ -7,6 +7,10 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+concurrency:
+  group: rmul-local-instance-manager-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -63,6 +67,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: rmul-local-test-v0.4.0-alpha.3
         run: |
+          LATEST_BRANCH_SHA="$(git ls-remote origin refs/heads/local-roblox-instance-manager | cut -f1)"
+          if [ "$GITHUB_SHA" != "$LATEST_BRANCH_SHA" ]; then
+            echo "Skipping prerelease publication because a newer branch commit exists."
+            exit 0
+          fi
           gh release create "$RELEASE_TAG" \
             RMUL-Local-Test-v0.4.0-alpha.3.apk \
             RMUL-Local-Test-v0.4.0-alpha.3.apk.sha256 \
