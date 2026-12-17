@@ -36,6 +36,15 @@ A managed-profile copy sees only the current profile through `LauncherApps.getPr
 - Only a numeric public user ID is stored. Passwords, cookies, and session tokens are never requested or stored.
 - Roblox's older `userId` deep-link format is deprecated, so RMUL does not depend on that legacy direct-launch path.
 
+## Auto Wake Lock
+
+- The setting is opt-in and stored in the current RMUL Android profile's private preferences.
+- RMUL acquires a `PARTIAL_WAKE_LOCK` only after Android accepts a Roblox launch request and only when the setting is enabled.
+- The lock is bounded to 60 minutes, released when RMUL resumes, released immediately when the user disables the feature, and released on Activity destruction.
+- This lock keeps the CPU awake; it does not keep the screen on.
+- Battery use may increase. Android can still pause, restrict, or terminate Roblox. The lock does not guarantee background gameplay or prevent process termination.
+- The app does not start a background service to hold the lock indefinitely.
+
 ## Platform constraints
 
 - Runtime `UserHandle` objects are never persisted.
