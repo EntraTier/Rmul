@@ -306,6 +306,8 @@ public final class MainActivity extends Activity {
         statusParams.topMargin = dp(7);
         friendCard.addView(savedStatus, statusParams);
 
+        Button reconnect = button("Reconnect / open friend profile");
+
         Button saveFriend = button("Save friend");
         LinearLayout.LayoutParams saveParams = params(-1, dp(42));
         saveParams.topMargin = dp(9);
@@ -316,6 +318,7 @@ public final class MainActivity extends Activity {
                         friendInput.getText().toString());
                 friendInput.setText(normalized);
                 savedStatus.setText("Saved friend user ID: " + normalized);
+                reconnect.setEnabled(true);
                 Toast.makeText(this, "Friend saved locally for this Android profile.",
                         Toast.LENGTH_LONG).show();
             } catch (IllegalArgumentException exception) {
@@ -323,7 +326,6 @@ public final class MainActivity extends Activity {
             }
         });
 
-        Button reconnect = button("Reconnect / open friend profile");
         LinearLayout.LayoutParams reconnectParams = params(-1, dp(44));
         reconnectParams.topMargin = dp(7);
         friendCard.addView(reconnect, reconnectParams);
