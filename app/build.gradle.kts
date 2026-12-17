@@ -14,8 +14,8 @@ android {
         applicationId = "com.entratier.rmul"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.3.0-alpha.11" // Virtualization capability diagnostics
+        versionCode = 17
+        versionName = "0.4.0-alpha.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -25,6 +25,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep this experimental dashboard installable beside the existing RMUL.
+            applicationIdSuffix = ".localtest"
+            versionNameSuffix = "-localtest"
+        }
         release {
             isMinifyEnabled = false
         }
@@ -32,6 +37,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }

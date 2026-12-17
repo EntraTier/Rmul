@@ -1,0 +1,82 @@
+name: RMUL local Roblox instance manager
+
+on:
+  push:
+    branches: [ "local-roblox-instance-manager" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: rmul-local-instance-manager-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build app and QA probe
+        run: |
+          gradle :app:assembleDebug
+          gradle :session-probe:assembleDebug
+          gradle :app:testDebugUnitTest :session-probe:testDebugUnitTest
+
+      - name: Generate SHA-256 checksums
+        run: |
+          sha256sum app/build/outputs/apk/debug/app-debug.apk > app/build/outputs/apk/debug/app-debug.apk.sha256
+          sha256sum session-probe/build/outputs/apk/debug/session-probe-debug.apk > session-probe/build/outputs/apk/debug/session-probe-debug.apk.sha256
+
+      - name: Upload test APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: rmul-local-instance-manager
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/debug/app-debug.apk.sha256
+            session-probe/build/outputs/apk/debug/session-probe-debug.apk
+            session-probe/build/outputs/apk/debug/session-probe-debug.apk.sha256
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Prepare standalone release assets
+        if: github.event_name == 'push' && github.ref == 'refs/heads/local-roblox-instance-manager'
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk RMUL-Local-Test-v0.4.0-alpha.3.apk
+          sha256sum RMUL-Local-Test-v0.4.0-alpha.3.apk > RMUL-Local-Test-v0.4.0-alpha.3.apk.sha256
+
+      - name: Publish RMUL Local Test prerelease
+        if: github.event_name == 'push' && github.ref == 'refs/heads/local-roblox-instance-manager'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: rmul-local-test-v0.4.0-alpha.3
+        run: |
+          LATEST_BRANCH_SHA="$(git ls-remote origin refs/heads/local-roblox-instance-manager | cut -f1)"
+          if [ "$GITHUB_SHA" != "$LATEST_BRANCH_SHA" ]; then
+            echo "Skipping prerelease publication because a newer branch commit exists."
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" \
+            RMUL-Local-Test-v0.4.0-alpha.3.apk \
+            RMUL-Local-Test-v0.4.0-alpha.3.apk.sha256 \
+            --target "$GITHUB_SHA" \
+            --title "RMUL Local Test v0.4.0-alpha.3" \
+            --prerelease \
+            --latest=false \
+            --notes "Experimental local-profile Roblox instance manager with profile-local friend reconnect and an optional bounded CPU partial wake lock. Enable Auto Wake Lock to hold the CPU awake for up to 60 minutes after a successful Roblox launch; returning to RMUL or disabling it releases the lock. The screen may still turn off, and Android may still pause or stop Roblox. Battery use can increase. Friend joining uses the official profile and Roblox Join Experience flow when available. No credentials or cookies are stored. Debug APK uses application ID com.entratier.rmul.localtest and can install beside com.entratier.rmul. Keep the normal RMUL installation. Two detected installations do not prove simultaneous gameplay or successful friend joining."
