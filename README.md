@@ -21,6 +21,12 @@ The friend must be online in a joinable experience, allow joining through their 
 
 RMUL stores only the public numeric user ID locally. It does not collect Roblox passwords, authentication cookies, or session tokens.
 
+## Auto Wake Lock
+
+The optional **Auto Wake Lock** setting acquires an Android partial CPU wake lock after RMUL receives a successful Roblox launch request. The display may still turn off. RMUL releases the lock when its dashboard resumes or the user disables the setting; Android also enforces a 60-minute timeout as a fallback. The preference is local to the Android profile running that RMUL copy.
+
+A partial wake lock can increase battery use. It does not prevent Android from pausing, restricting, or stopping Roblox, and it is not a background-gameplay guarantee. Keep it disabled when it is not needed.
+
 ## Important limits
 
 RMUL does not create virtual Android devices, clone arbitrary applications, host cloud phones, mirror Roblox, automate gameplay, store Roblox credentials, or keep apps alive in the background. Two installations do not prove simultaneous gameplay. That behavior requires physical-device testing.
