@@ -13,9 +13,17 @@ An **instance** is one Roblox installation associated with one Android profile. 
 - Guide users through Android-managed Work profile setup when available.
 - Show device/profile compatibility and honest status information.
 
+## Friend reconnect
+
+The dashboard can save one friend's public Roblox user ID (or official profile URL) in the private storage of the Android profile running that RMUL copy. **Reconnect / open friend profile** opens the official Roblox user profile. Use Roblox's own **Join Experience** option when it appears.
+
+The friend must be online in a joinable experience, allow joining through their Roblox privacy settings, and the account must have permission to enter that experience. RMUL cannot force a join, confirm that the game finished loading, detect a disconnect, or guarantee the friend remains in the same server. Reconnect is a manual retry that reopens the saved profile. Open the RMUL copy inside each Android profile to save a separate target for that profile's Roblox account.
+
+RMUL stores only the public numeric user ID locally. It does not collect Roblox passwords, authentication cookies, or session tokens.
+
 ## Important limits
 
-RMUL does not create virtual Android devices, clone arbitrary applications, host cloud phones, mirror Roblox, automate gameplay, or keep apps alive in the background. Two installations do not prove simultaneous gameplay. That behavior requires physical-device testing.
+RMUL does not create virtual Android devices, clone arbitrary applications, host cloud phones, mirror Roblox, automate gameplay, store Roblox credentials, or keep apps alive in the background. Two installations do not prove simultaneous gameplay. That behavior requires physical-device testing.
 
 ## Test-build installation
 
