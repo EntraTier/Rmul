@@ -43,6 +43,18 @@ Only after the discovery and launch tests pass:
 - Test backgrounding, screen-off, memory pressure, and profile pause/quiet mode.
 - Record observed behavior. Do not infer simultaneous gameplay from two cards or successful launch requests.
 
+## Phase 6: Auto Wake Lock
+
+1. Open RMUL in one Android profile and confirm **Auto Wake Lock** is disabled by default.
+2. Enable it, then launch the Roblox installation shown by that profile.
+3. Verify RMUL reports that the wake lock was acquired only after the launch request was accepted.
+4. Return to RMUL and verify the lock is released when its Activity resumes.
+5. Enable it again, launch Roblox, then return to RMUL and turn the setting off; verify release.
+6. Repeat from the other profile and verify the preference is independent.
+7. Confirm the screen can still turn off and record whether Roblox remains responsive. Do not treat a held wake lock as proof that Android will keep Roblox alive.
+
+Record CPU wake-lock acquisition, release reason, display behavior, battery impact, and Roblox behavior separately.
+
 ## Result vocabulary
 
 Use exact observations such as `Profiles detected: 2`, `Roblox installations detected: 2`, `Both launch requests accepted: yes`, and `Simultaneous gameplay: not yet verified`.
