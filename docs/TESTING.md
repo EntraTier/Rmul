@@ -46,3 +46,15 @@ Only after the discovery and launch tests pass:
 ## Result vocabulary
 
 Use exact observations such as `Profiles detected: 2`, `Roblox installations detected: 2`, `Both launch requests accepted: yes`, and `Simultaneous gameplay: not yet verified`.
+
+
+## Phase 5: friend reconnect
+
+1. Open RMUL from the Personal profile and save a test friend's numeric Roblox user ID or official profile URL.
+2. Tap **Reconnect / open friend profile** and verify Android opens the official Roblox profile link in the same Android profile (Roblox app or browser, according to link handling).
+3. When the friend is online and allows joining, verify Roblox shows its own **Join Experience** option and that the user can complete the join.
+4. Simulate a normal user-initiated retry by returning to RMUL and tapping Reconnect again; do not expect RMUL to detect disconnects automatically.
+5. Open RMUL inside Work, save a different test user ID, and verify the Personal and Work copies retain different saved targets.
+6. Clear each saved target and verify the UI returns to the empty state.
+
+Do not mark friend joining as passed merely because the profile link opened. Record separately whether the Roblox profile opened, whether Join Experience appeared, and whether Roblox completed the join. Do not expect a join when the friend is offline, has joining disabled, or the experience blocks access.
