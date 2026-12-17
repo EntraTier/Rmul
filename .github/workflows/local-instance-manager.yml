@@ -54,20 +54,20 @@ jobs:
       - name: Prepare standalone release assets
         if: github.event_name == 'push' && github.ref == 'refs/heads/local-roblox-instance-manager'
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk RMUL-Local-Test-v0.4.0-alpha.2.apk
-          sha256sum RMUL-Local-Test-v0.4.0-alpha.2.apk > RMUL-Local-Test-v0.4.0-alpha.2.apk.sha256
+          cp app/build/outputs/apk/debug/app-debug.apk RMUL-Local-Test-v0.4.0-alpha.3.apk
+          sha256sum RMUL-Local-Test-v0.4.0-alpha.3.apk > RMUL-Local-Test-v0.4.0-alpha.3.apk.sha256
 
       - name: Publish RMUL Local Test prerelease
         if: github.event_name == 'push' && github.ref == 'refs/heads/local-roblox-instance-manager'
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: rmul-local-test-v0.4.0-alpha.2
+          RELEASE_TAG: rmul-local-test-v0.4.0-alpha.3
         run: |
           gh release create "$RELEASE_TAG" \
-            RMUL-Local-Test-v0.4.0-alpha.2.apk \
-            RMUL-Local-Test-v0.4.0-alpha.2.apk.sha256 \
+            RMUL-Local-Test-v0.4.0-alpha.3.apk \
+            RMUL-Local-Test-v0.4.0-alpha.3.apk.sha256 \
             --target "$GITHUB_SHA" \
-            --title "RMUL Local Test v0.4.0-alpha.2" \
+            --title "RMUL Local Test v0.4.0-alpha.3" \
             --prerelease \
             --latest=false \
-            --notes "Experimental local-profile Roblox instance manager with profile-local friend reconnect. Save a public Roblox user ID in the current Android profile, open the friend's official profile, and use Roblox's own Join Experience option when available. No credentials or cookies are stored, and joining/disconnect detection is not automated. Debug APK uses application ID com.entratier.rmul.localtest and can install beside com.entratier.rmul. Keep the normal RMUL installation. The build is experimental; two detected installations do not prove simultaneous gameplay or successful friend joining."
+            --notes "Experimental local-profile Roblox instance manager with profile-local friend reconnect and an optional bounded CPU partial wake lock. Enable Auto Wake Lock to hold the CPU awake for up to 60 minutes after a successful Roblox launch; returning to RMUL or disabling it releases the lock. The screen may still turn off, and Android may still pause or stop Roblox. Battery use can increase. Friend joining uses the official profile and Roblox Join Experience flow when available. No credentials or cookies are stored. Debug APK uses application ID com.entratier.rmul.localtest and can install beside com.entratier.rmul. Keep the normal RMUL installation. Two detected installations do not prove simultaneous gameplay or successful friend joining."
