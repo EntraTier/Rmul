@@ -98,7 +98,7 @@ The implementation must fail closed: if the runtime or root broker is unavailabl
 
 1. Record the exact test phone model, SoC, Android API level, ABI, available RAM, GPU, bootloader state, root manager/provider, and SELinux mode.
 2. Audit the selected VirtualApp fork at a pinned commit, including its license, all native libraries, dependencies, known issues, and supported API range.
-3. Create a feature matrix for Android API 26–35 and test only the API/ABI combinations the fork explicitly supports.
+3. Create a feature matrix for Android API 26–36 and test only the API/ABI combinations the fork explicitly supports.
 4. Write a threat model for session data separation and the root broker.
 5. Keep the existing Android-profile mode as the control group.
 
