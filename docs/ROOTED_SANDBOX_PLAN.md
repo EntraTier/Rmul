@@ -88,7 +88,7 @@ The implementation must fail closed: if the runtime or root broker is unavailabl
 - Keep networking, notifications, media, and file access opt-in and visible to the user.
 - Never make the root service a general-purpose command executor or expose it over a network socket.
 - Keep root operations in a small isolated component with a narrow IPC contract. Follow Android's guidance to minimize root code and separate it from untrusted app data:
-  https://source.android.com/docs/security/best-practices
+  https://source.android.com/docs/security/overview/implement
 - Do not use signature spoofing, identity spoofing, hidden-API tricks, or anti-detection modules as compatibility fixes.
 - Do not add Xposed modules or runtime patching to the first prototype.
 
