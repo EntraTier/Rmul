@@ -31,6 +31,10 @@ A partial wake lock can increase battery use. It does not prevent Android from p
 
 RMUL does not create virtual Android devices, clone arbitrary applications, host cloud phones, mirror Roblox, automate gameplay, store Roblox credentials, or keep apps alive in the background. Two installations do not prove simultaneous gameplay. That behavior requires physical-device testing.
 
+## Root-assisted sandbox research
+
+RMUL is exploring a separate optional sandbox backend for compatible apps, beginning with an RMUL-owned test application. The current Android-profile mode remains the supported path for Roblox. Rooted or virtualized Roblox execution is intentionally excluded because Roblox's published Android integrity guidance says rooted and virtual environments may be unsupported. See [`docs/ROOTED_SANDBOX_PLAN.md`](docs/ROOTED_SANDBOX_PLAN.md) for the architecture, feasibility gates, and limits.
+
 ## Test-build installation
 
 The experimental debug build is labeled **RMUL Local Test** and uses the separate application ID `com.entratier.rmul.localtest`. It is intended to install alongside the existing `com.entratier.rmul` app; keep the normal RMUL installation and its profile setup intact.
